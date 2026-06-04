@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Digital Habits Tracker",
+  "version": "1.0",
+  "permissions": ["tabs", "storage", "activeTab", "scripting", "alarms", "notifications"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": [
+  "https://api.yourapp.com/*"
+]
+}
