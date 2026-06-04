@@ -53,10 +53,10 @@
 ---
 
 ## Phase 1 — macOS Tracker
-- ⬜ `window_watcher.py` — poll active app + window title every 5s (AppKit + Quartz)
-- ⬜ `idle_detector.py` — detect keyboard/mouse idle (2min threshold)
-- ⬜ `session_manager.py` — open, close, merge sessions
-- ⬜ `main.py` — daemon entry point
+- ✅ `window_watcher.py` — poll active app + window title every 5s (AppKit + Quartz)
+- ✅ `idle_detector.py` — detect keyboard/mouse idle (2min threshold)
+- ✅ `session_manager.py` — open, close, merge sessions
+- ✅ `main.py` — daemon entry point
 - ⬜ Send session data to cloud API via HTTPS + Bearer token
 
 ---
