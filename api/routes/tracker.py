@@ -38,7 +38,8 @@ NEUTRAL_APPS = {
 
 BROWSER_APPS = {
     "arc", "chrome", "safari", "firefox", "brave browser",
-    "microsoft edge", "opera"
+    "microsoft edge", "opera", "brave", "vivaldi", "chromium", "internet explorer",
+    "edge"
 }
 
 def classify_app(app_name: str) -> tuple[str, int]:
