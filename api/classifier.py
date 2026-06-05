@@ -1,6 +1,10 @@
 from urllib.parse import urlparse
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, Query
 import httpx
 import os
+
+load_dotenv()
 
 PRODUCTIVE = {
     "github.com", "stackoverflow.com", "docs.python.org",
@@ -39,18 +43,19 @@ def hardcoded_classify(domain: str) -> str | None:
         return "neutral"
     return None
 
-async def ollama_classify(url: str, title: str) -> str:
+async def ollama_classify(url: str, title: str, page_context: str = "") -> str:
     prompt = (
         f"Classify this browser tab as exactly one of: productive, neutral, unproductive.\n"
         f"URL: {url}\n"
         f"Title: {title}\n"
+        f"Page content: {page_context}\n"
         f"Reply with exactly one word."
     )
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(
                 f"{os.getenv('OLLAMA_URL')}/api/generate",
-                json={"model": "llama3", "prompt": prompt, "stream": False}
+                json={"model": "qwen3.5", "prompt": prompt, "stream": False, "think": False}
             )
             result = response.json()["response"].strip().lower()
             if result in SCORE_MAP:
@@ -59,7 +64,7 @@ async def ollama_classify(url: str, title: str) -> str:
     except:
         return "neutral"
 
-async def classify(url: str, title: str, db_label: str | None) -> tuple[str, int]:
+async def classify(url: str, title: str, page_context: str = "", db_label: str | None = None) -> tuple[str, int]:
     if db_label:
         return db_label, SCORE_MAP[db_label]
 
@@ -67,6 +72,29 @@ async def classify(url: str, title: str, db_label: str | None) -> tuple[str, int
     label = hardcoded_classify(domain)
 
     if not label:
-        label = await ollama_classify(url, title)
+        label = await ollama_classify(url, title, page_context  or "")
 
     return label, SCORE_MAP[label]
+
+async def generate_insight(stats: dict) -> str:
+    prompt = (
+        f"You are a productivity coach. Based on this data, give a short 2-3 sentence "
+        f"insight and one actionable tip. Be direct and specific.\n\n"
+        f"Period: {stats['period']}\n"
+        f"Total events: {stats['total_events']}\n"
+        f"Productive: {stats['productive']}\n"
+        f"Unproductive: {stats['unproductive']}\n"
+        f"Neutral: {stats['neutral']}\n"
+        f"Total score: {stats['total_score']}\n"
+        f"Top productive domains: {', '.join(stats.get('top_productive', []))}\n"
+        f"Top unproductive domains: {', '.join(stats.get('top_unproductive', []))}\n"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(
+                f"{os.getenv('OLLAMA_URL')}/api/generate",
+                json={"model": "qwen3.5", "prompt": prompt, "stream": False, "think": False}
+            )
+            return response.json()["response"].strip()
+    except Exception as e:
+        return f"Unable to generate insight: {str(e)}"

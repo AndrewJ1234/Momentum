@@ -14,6 +14,7 @@ class TabEvent(BaseModel):
     url: str
     title: Optional[str] = None
     timestamp: str
+    page_context: Optional[str] = None
 
 class BatchPayload(BaseModel):
     events: list[TabEvent]
@@ -30,7 +31,7 @@ async def ingest_batch(payload: BatchPayload, db: Session = Depends(get_db), _=D
         cached_label = cached.label if cached else None
 
         # classify
-        label, score = await classify(event.url, event.title or "", cached_label)
+        label, score = await classify(event.url, event.title or "", event.pageContext or "", cached_label)
 
         # write to domain cache if it was a fresh classification
         if not cached and domain:
