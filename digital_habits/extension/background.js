@@ -1,4 +1,4 @@
-const API_URL = 'https://api.yourapp.com/sessions/batch';
+const API_URL = 'http://127.0.0.1:8000/sessions/batch';
 const FLUSH_ALARM = 'momentum-flush';
 const FLUSH_INTERVAL_MINUTES = 60; // flush once per hour
 const MAX_BATCH_SIZE = 500;        // safety cap so storage doesn't balloon

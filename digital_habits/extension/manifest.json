@@ -15,6 +15,6 @@
     ],
 
   "host_permissions": [
-    "https://api.yourapp.com/*"
+    "http://127.0.0.1:8000/*"
 ]
 }
