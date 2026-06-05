@@ -3,6 +3,8 @@ const FLUSH_ALARM = 'momentum-flush';
 const FLUSH_INTERVAL_MINUTES = 60; // flush once per hour
 const MAX_BATCH_SIZE = 500;        // safety cap so storage doesn't balloon
 
+const tabContextMap = {};
+
 chrome.runtime.onInstalled.addListener(() => {
     // Create a repeating alarm to flush buffered data to the API
     chrome.alarms.create(FLUSH_ALARM, { periodInMinutes: FLUSH_INTERVAL_MINUTES });
@@ -35,6 +37,7 @@ function captureTab(tab) {
         url,
         title,
         timestamp: new Date().toISOString(),
+        pageContext: tabContextMap[tab.id] || null, // optional context from content scripts
     };
 
     chrome.storage.local.get({ browsingData: [] }, (result) => {
