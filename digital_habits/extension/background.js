@@ -1,5 +1,3 @@
-// ── Constants ──────────────────────────────────────────────────────────────
-
 const API_URL = 'https://api.yourapp.com/sessions/batch';
 const FLUSH_ALARM = 'momentum-flush';
 const FLUSH_INTERVAL_MINUTES = 60; // flush once per hour
