@@ -57,6 +57,40 @@ def get_scores(
         ]
     }
 
+@router.get("/scores/daily")
+def get_daily_scores(
+    days: int = Query(default=365, ge=7, le=365),
+    db: Session = Depends(get_db),
+    _=Depends(verify_token)
+):
+    rows = db.execute(text(f"""
+        SELECT
+            date_trunc('day', timestamp) AS period,
+            SUM(score)                   AS total_score,
+            COUNT(*)                     AS total_events,
+            COUNT(*) FILTER (WHERE score =  1) AS productive,
+            COUNT(*) FILTER (WHERE score = -1) AS unproductive,
+            COUNT(*) FILTER (WHERE score =  0) AS neutral
+        FROM events
+        WHERE timestamp >= now() - interval '{days} days'
+        GROUP BY 1
+        ORDER BY 1
+    """)).fetchall()
+
+    return {
+        "data": [
+            {
+                "period_start":   row.period.isoformat(),
+                "total_score":    row.total_score,
+                "total_events":   row.total_events,
+                "productive":     row.productive,
+                "unproductive":   row.unproductive,
+                "neutral":        row.neutral,
+            }
+            for row in rows
+        ]
+    }
+
 @router.get("/insights")
 async def get_insights(
     period: str = Query(default="daily", enum=["daily", "weekly", "monthly", "yearly"]),
