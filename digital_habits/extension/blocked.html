@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Momentum — Goal Reached</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: #0d0d1a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'DM Sans', 'Segoe UI', sans-serif;
+      color: #e2e8f0;
+    }
+    .card {
+      background: rgba(15,15,30,0.9);
+      border: 1px solid rgba(244,114,182,0.25);
+      border-radius: 24px;
+      padding: 48px 56px;
+      text-align: center;
+      max-width: 480px;
+      box-shadow: 0 8px 48px rgba(244,114,182,0.1);
+    }
+    .icon { font-size: 56px; margin-bottom: 20px; }
+    h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; letter-spacing: -0.5px; }
+    .domain {
+      font-size: 16px; color: #f472b6;
+      background: rgba(244,114,182,0.1);
+      border-radius: 8px; padding: 4px 12px;
+      display: inline-block; margin-bottom: 20px;
+    }
+    p { color: #64748b; font-size: 14px; line-height: 1.6; margin-bottom: 28px; }
+    .actions { display: flex; gap: 12px; justify-content: center; }
+    button {
+      padding: 10px 24px; border-radius: 10px; border: none;
+      font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.15s;
+    }
+    .btn-back {
+      background: linear-gradient(135deg, #6366f1, #22d3ee);
+      color: #fff;
+      box-shadow: 0 2px 12px rgba(99,102,241,0.4);
+    }
+    .btn-override {
+      background: rgba(99,102,241,0.1);
+      color: #94a3b8;
+      border: 1px solid rgba(99,102,241,0.2);
+    }
+    .btn-override:hover { color: #e2e8f0; }
+    .progress-wrap { margin-bottom: 24px; }
+    .progress-label { display: flex; justify-content: space-between; font-size: 11px; color: #475569; margin-bottom: 6px; }
+    .progress-bar { height: 6px; background: rgba(244,114,182,0.15); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #f472b6, #9333ea); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon">🛑</div>
+    <h1>Goal reached</h1>
+    <div class="domain" id="domain-label">this site</div>
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span>Today's usage</span>
+        <span id="usage-text">— / — min</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progress-fill" style="width: 100%"></div>
+      </div>
+    </div>
+    <p>You've hit your daily limit. Take a break — your future self will thank you.</p>
+    <div class="actions">
+      <button class="btn-back" onclick="history.back()">← Go back</button>
+      <button class="btn-override" onclick="override()">Override (5 min)</button>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const domain = params.get('domain') || 'this site';
+    document.getElementById('domain-label').textContent = domain;
+
+    // Fetch goal status to show usage numbers
+    chrome.storage.sync.get('bearerToken', async ({ bearerToken }) => {
+      const token = bearerToken || 'dev-token-123';
+      try {
+        const res = await fetch('http://127.0.0.1:8000/goal-status', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        const goal = data.breached_domains.find(d => d.domain === domain);
+        if (goal) {
+          document.getElementById('usage-text').textContent =
+            `${Math.round(goal.used_minutes)} / ${goal.limit_minutes} min`;
+          const pct = Math.min(100, Math.round((goal.used_minutes / goal.limit_minutes) * 100));
+          document.getElementById('progress-fill').style.width = pct + '%';
+        }
+      } catch {}
+    });
+
+    function override() {
+      // Allow for 5 minutes before blocking again
+      const key = `override_${domain}`;
+      chrome.storage.session.set({ [key]: Date.now() + 5 * 60 * 1000 });
+      history.back();
+    }
+  </script>
+</body>
+</html>

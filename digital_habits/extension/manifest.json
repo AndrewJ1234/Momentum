@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Digital Habits Tracker",
   "version": "1.0",
-  "permissions": ["tabs", "storage", "activeTab", "scripting", "alarms", "notifications"],
+  "permissions": ["tabs", "storage", "activeTab", "scripting", "alarms", "notifications", "webNavigation", "idle"],
   "background": {
     "service_worker": "background.js"
   },
@@ -16,5 +16,15 @@
 
   "host_permissions": [
     "http://127.0.0.1:8000/*"
-]
+],
+
+"web_accessible_resources": [{
+  "resources": ["blocked.html"],
+  "matches": ["<all_urls>"]
+}],
+
+"icons": {
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
 }
