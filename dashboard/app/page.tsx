@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import {
-  AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  ComposedChart, AreaChart, Area, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   ReferenceLine,
 } from 'recharts';
 import PeakHoursHeatmap from './components/PeakHoursHeatmap';
@@ -74,38 +74,60 @@ function formatLabel(str: unknown, period: Period) {
 
 const ScoreTooltip = ({ active, payload, label, period }: any) => {
   if (!active || !payload?.length) return null;
-  const score = payload.find((p: any) => p.dataKey === 'total_score');
-  if (!score) return null;
   const prod   = payload.find((p: any) => p.dataKey === 'productive');
   const unprod = payload.find((p: any) => p.dataKey === 'unproductive');
   const neut   = payload.find((p: any) => p.dataKey === 'neutral');
+  const total  = payload.find((p: any) => p.dataKey === 'total_events');
+  // For trend/cumulative chart
+  const cumul  = payload.find((p: any) => p.dataKey === 'cumul');
+  const rows = prod ? [
+    { color: '#34d399', label: 'Productive',   value: prod?.value   ?? 0 },
+    { color: '#888780', label: 'Neutral',       value: neut?.value   ?? 0 },
+    { color: '#f87171', label: 'Unproductive',  value: unprod?.value ?? 0 },
+  ] : cumul ? [
+    { color: '#6366f1', label: 'Cumulative score', value: cumul.value },
+  ] : [];
+  if (!rows.length) return null;
   return (
     <div style={{
-      background: 'rgba(24,24,28,0.95)',
-      backdropFilter: 'blur(20px)',
-      border: '1px solid rgba(255,255,255,0.08)',
+      background: 'rgba(18,18,22,0.97)',
+      backdropFilter: 'blur(16px)',
+      border: '1px solid rgba(255,255,255,0.1)',
       borderRadius: 10,
       padding: '10px 14px',
       fontSize: 12,
       color: '#fff',
-      boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
-      minWidth: 140,
+      boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+      minWidth: 160,
     }}>
-      <div style={{ color: 'rgba(255,255,255,0.4)', marginBottom: 8, fontSize: 11 }}>
+      <div style={{ color: 'rgba(255,255,255,0.4)', marginBottom: 10, fontSize: 11, fontWeight: 500 }}>
         {formatLabel(label, period)}
       </div>
-      {prod && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, marginBottom: 3 }}>
-        <span style={{ color: '#34d399' }}>Productive</span>
-        <span style={{ fontWeight: 500 }}>{prod.value}</span>
-      </div>}
-      {neut && neut.value > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, marginBottom: 3 }}>
-        <span style={{ color: 'rgba(255,255,255,0.4)' }}>Neutral</span>
-        <span style={{ fontWeight: 500 }}>{neut.value}</span>
-      </div>}
-      {unprod && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
-        <span style={{ color: '#f87171' }}>Unproductive</span>
-        <span style={{ fontWeight: 500 }}>{unprod.value}</span>
-      </div>}
+      {rows.map((row, i) => (
+        <div key={row.label} style={{
+          display: 'flex', alignItems: 'center', gap: 8,
+          marginBottom: i < rows.length - 1 ? 6 : 0,
+        }}>
+          <span style={{
+            width: 10, height: 10, borderRadius: 2,
+            background: row.color, flexShrink: 0,
+            opacity: 0.9,
+          }} />
+          <span style={{ color: 'rgba(255,255,255,0.55)', flex: 1 }}>{row.label}</span>
+          <span style={{ fontWeight: 600, color: '#fff' }}>{row.value}</span>
+        </div>
+      ))}
+      {prod && (
+        <div style={{
+          marginTop: 8, paddingTop: 8,
+          borderTop: '1px solid rgba(255,255,255,0.07)',
+          display: 'flex', justifyContent: 'space-between',
+          fontSize: 11, color: 'rgba(255,255,255,0.35)',
+        }}>
+          <span>Total</span>
+          <span style={{ color: '#fff', fontWeight: 600 }}>{(prod?.value ?? 0) + (neut?.value ?? 0) + (unprod?.value ?? 0)}</span>
+        </div>
+      )}
     </div>
   );
 };
@@ -416,7 +438,7 @@ export default function Dashboard() {
                   <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>No data yet</div>
                 ) : (
                   <ResponsiveContainer width="100%" height={200}>
-                    <AreaChart data={chartScores} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+                    <ComposedChart data={chartScores} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
                       <defs>
                         <linearGradient id="gProd" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor="#34d399" stopOpacity={0.5} />
@@ -439,20 +461,23 @@ export default function Dashboard() {
                         interval={period === 'daily' ? 2 : 0}
                       />
                       <YAxis hide />
-                      <Tooltip content={<ScoreTooltip period={period} />} cursor={{ stroke: 'rgba(255,255,255,0.06)', strokeWidth: 1 }} />
+                      <Tooltip content={<ScoreTooltip period={period} />} cursor={{ stroke: 'rgba(255,255,255,0.08)', strokeWidth: 1 }} />
                       <ReferenceLine y={0} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
                       <Area type="monotone" dataKey="productive"
                         stroke="#34d399" strokeWidth={1.5}
                         fill="url(#gProd)" stackId="1" dot={false}
-                        activeDot={{ r: 3, fill: '#34d399', strokeWidth: 0 }} />
+                        activeDot={false} />
                       <Area type="monotone" dataKey="neutral"
                         stroke="rgba(136,135,128,0.4)" strokeWidth={1}
                         fill="url(#gNeutral)" stackId="1" dot={false} activeDot={false} />
                       <Area type="monotone" dataKey="unproductive"
                         stroke="#f87171" strokeWidth={1.5}
                         fill="url(#gUnprod)" stackId="1" dot={false}
-                        activeDot={{ r: 3, fill: '#f87171', strokeWidth: 0 }} />
-                    </AreaChart>
+                        activeDot={false} />
+                      <Bar dataKey="total_events" fill="transparent"
+                        isAnimationActive={false}
+                        activeBar={{ fill: 'rgba(255,255,255,0.04)', stroke: 'none' }} />
+                    </ComposedChart>
                   </ResponsiveContainer>
                 )}
               </div>
