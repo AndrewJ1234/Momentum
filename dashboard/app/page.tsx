@@ -49,14 +49,6 @@ interface Goal {
   active: boolean;
 }
 
-interface PeakHour {
-  hour: number;
-  label: string;
-  avg_rating: number | null;
-  today_rating: number | null;
-  is_peak: boolean;
-}
-
 const PERIOD_LABELS: Record<Period, string> = {
   daily: 'Today', weekly: 'This Week', monthly: 'This Month', yearly: 'This Year',
 };
@@ -72,13 +64,153 @@ function formatLabel(str: unknown, period: Period) {
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
+const QUOTES = [
+  { text: "The secret of getting ahead is getting started.", author: "Mark Twain" },
+  { text: "Focus is a matter of deciding what things you're not going to do.", author: "John Carmack" },
+  { text: "Either you run the day, or the day runs you.", author: "Jim Rohn" },
+  { text: "What gets measured gets managed.", author: "Peter Drucker" },
+  { text: "Do the hard jobs first. The easy jobs will take care of themselves.", author: "Dale Carnegie" },
+  { text: "You don't rise to the level of your goals, you fall to the level of your systems.", author: "James Clear" },
+];
+
+function PageLoader({ visible }: { visible: boolean }) {
+  const [quote, setQuote] = useState(QUOTES[0]);
+  useEffect(() => {
+    setQuote(QUOTES[Math.floor(Math.random() * QUOTES.length)]);
+  }, []);
+  return (
+    <div style={{
+      position: 'fixed',
+      inset: 0,
+      zIndex: 999,
+      background: '#0f0f12',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 0,
+      transition: 'opacity 0.5s ease, visibility 0.5s ease',
+      opacity: visible ? 1 : 0,
+      visibility: visible ? 'visible' : 'hidden',
+      pointerEvents: visible ? 'all' : 'none',
+    }}>
+      <style>{`
+        @keyframes boltPulse {
+          0%, 100% { opacity: 0.2; transform: scale(0.88); }
+          50%       { opacity: 1;   transform: scale(1.12); }
+        }
+        @keyframes boltGlow {
+          0%, 100% { box-shadow: 0 0 0px rgba(99,102,241,0),   0 0 0px rgba(139,92,246,0); }
+          50%       { box-shadow: 0 0 32px rgba(99,102,241,0.5), 0 0 64px rgba(139,92,246,0.2); }
+        }
+        @keyframes spinArc {
+          from { transform: rotate(0deg); }
+          to   { transform: rotate(360deg); }
+        }
+        @keyframes quoteIn {
+          from { opacity: 0; transform: translateY(10px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .bolt-pulse {
+          animation: boltPulse 1.6s ease-in-out infinite, boltGlow 1.6s ease-in-out infinite;
+        }
+        .spin-arc {
+          animation: spinArc 1.1s linear infinite;
+        }
+        .quote-in {
+          animation: quoteIn 0.7s cubic-bezier(0.16,1,0.3,1) forwards;
+          animation-delay: 0.15s;
+          opacity: 0;
+        }
+      `}</style>
+
+      {/* Bolt icon */}
+      <div className="bolt-pulse" style={{
+        width: 56, height: 56, borderRadius: 16,
+        background: 'linear-gradient(135deg, rgba(99,102,241,0.25), rgba(139,92,246,0.25))',
+        border: '1px solid rgba(99,102,241,0.35)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 26, marginBottom: 32,
+      }}>⚡</div>
+
+      {/* Quote */}
+      <div className="quote-in" style={{ textAlign: 'center', maxWidth: 480, padding: '0 32px', marginBottom: 40 }}>
+        <p style={{
+          fontSize: 18, fontWeight: 600, letterSpacing: '-0.4px', lineHeight: 1.5,
+          color: '#f0f0f2', margin: '0 0 12px',
+        }}>
+          "{quote.text}"
+        </p>
+        <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', margin: 0 }}>
+          — {quote.author}
+        </p>
+      </div>
+
+      {/* Arc spinner */}
+      <div style={{ position: 'relative', width: 32, height: 32 }}>
+        <div style={{
+          position: 'absolute', inset: 0, borderRadius: '50%',
+          border: '2px solid rgba(255,255,255,0.06)',
+        }} />
+        <div className="spin-arc" style={{
+          position: 'absolute', inset: 0, borderRadius: '50%',
+          border: '2px solid transparent',
+          borderTopColor: '#6366f1',
+          borderRightColor: 'rgba(99,102,241,0.3)',
+        }} />
+      </div>
+    </div>
+  );
+}
+
+// AI offline / unavailable state
+function InsightUnavailable({ reason }: { reason: 'offline' | 'no-data' | 'loading' }) {
+  if (reason === 'loading') {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '28px 0' }}>
+        <div style={{ position: 'relative', width: 24, height: 24 }}>
+          <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.06)' }} />
+          <div className="spin-arc" style={{
+            position: 'absolute', inset: 0, borderRadius: '50%',
+            border: '2px solid transparent',
+            borderTopColor: '#6366f1',
+            borderRightColor: 'rgba(99,102,241,0.3)',
+          }} />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div style={{
+      display: 'flex', flexDirection: 'column', alignItems: 'center',
+      justifyContent: 'center', padding: '28px 0', gap: 10,
+    }}>
+      <div style={{
+        width: 40, height: 40, borderRadius: 10,
+        background: 'rgba(255,255,255,0.04)',
+        border: '1px solid rgba(255,255,255,0.07)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 18, opacity: 0.4,
+      }}>
+        {reason === 'offline' ? '🔌' : '✦'}
+      </div>
+      <div style={{ fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.3)' }}>
+        {reason === 'offline' ? 'AI unavailable' : 'No insight yet'}
+      </div>
+      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.18)', textAlign: 'center', lineHeight: 1.6, maxWidth: 200 }}>
+        {reason === 'offline'
+          ? 'Ollama is not running. Start it to enable AI insights.'
+          : 'Not enough data to generate an insight.'}
+      </div>
+    </div>
+  );
+}
+
 const ScoreTooltip = ({ active, payload, label, period }: any) => {
   if (!active || !payload?.length) return null;
   const prod   = payload.find((p: any) => p.dataKey === 'productive');
   const unprod = payload.find((p: any) => p.dataKey === 'unproductive');
   const neut   = payload.find((p: any) => p.dataKey === 'neutral');
-  const total  = payload.find((p: any) => p.dataKey === 'total_events');
-  // For trend/cumulative chart
   const cumul  = payload.find((p: any) => p.dataKey === 'cumul');
   const rows = prod ? [
     { color: '#34d399', label: 'Productive',   value: prod?.value   ?? 0 },
@@ -110,8 +242,7 @@ const ScoreTooltip = ({ active, payload, label, period }: any) => {
         }}>
           <span style={{
             width: 10, height: 10, borderRadius: 2,
-            background: row.color, flexShrink: 0,
-            opacity: 0.9,
+            background: row.color, flexShrink: 0, opacity: 0.9,
           }} />
           <span style={{ color: 'rgba(255,255,255,0.55)', flex: 1 }}>{row.label}</span>
           <span style={{ fontWeight: 600, color: '#fff' }}>{row.value}</span>
@@ -125,7 +256,9 @@ const ScoreTooltip = ({ active, payload, label, period }: any) => {
           fontSize: 11, color: 'rgba(255,255,255,0.35)',
         }}>
           <span>Total</span>
-          <span style={{ color: '#fff', fontWeight: 600 }}>{(prod?.value ?? 0) + (neut?.value ?? 0) + (unprod?.value ?? 0)}</span>
+          <span style={{ color: '#fff', fontWeight: 600 }}>
+            {(prod?.value ?? 0) + (neut?.value ?? 0) + (unprod?.value ?? 0)}
+          </span>
         </div>
       )}
     </div>
@@ -133,62 +266,102 @@ const ScoreTooltip = ({ active, payload, label, period }: any) => {
 };
 
 export default function Dashboard() {
-  const [period, setPeriod]     = useState<Period>('daily');
-  const [scores, setScores]     = useState<ScoreEntry[]>([]);
-  const [insight, setInsight]   = useState<Insight | null>(null);
-  const [domains, setDomains]   = useState<Domain[]>([]);
-  const [goals, setGoals]       = useState<Goal[]>([]);
-  const [loading, setLoading]   = useState(true);
+  const [period, setPeriod]       = useState<Period>('daily');
+  const [scores, setScores]       = useState<ScoreEntry[]>([]);
+  const [insight, setInsight]     = useState<Insight | null>(null);
+  const [insightError, setInsightError] = useState<boolean>(false);
+  const [insightLoading, setInsightLoading] = useState<boolean>(false);
+  const [domains, setDomains]     = useState<Domain[]>([]);
+  const [goals, setGoals]         = useState<Goal[]>([]);
+  const [loading, setLoading]     = useState(true);
   const [activeNav, setActiveNav] = useState<'overview' | 'goals' | 'focus'>('overview');
+  const mountedRef = useRef(false);
 
   const cache = useRef<Partial<Record<Period, {
-    scores: ScoreEntry[]; insight: Insight | null; domains: Domain[]; fetchedAt: number;
+    scores: ScoreEntry[];
+    insight: Insight | null;
+    insightError: boolean;
+    domains: Domain[];
+    fetchedAt: number;
   }>>>({});
 
   useEffect(() => {
+    // On first mount, clear the daily cache so we always get fresh data on page load
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      delete cache.current['daily'];
+    }
+
     const cached = cache.current[period];
     const ttl = period === 'daily' ? ONE_MIN : FIVE_MIN;
     if (cached && Date.now() - cached.fetchedAt < ttl) {
       setScores(cached.scores);
       setInsight(cached.insight);
+      setInsightError(cached.insightError);
       setDomains(cached.domains);
       setLoading(false);
       return;
     }
+
     setLoading(true);
+    setInsightLoading(true);
+    setInsightError(false);
+
     Promise.all([
       fetch(`${API}/scores?period=${period}`, { headers: HEADERS }).then(r => r.json()),
-      fetch(`${API}/insights?period=${period}`, { headers: HEADERS }).then(r => r.json()).catch(() => null),
-      fetch(`${API}/top-domains?period=${period}&limit=5`, { headers: HEADERS }).then(r => r.json()).catch(() => ({ domains: [] })),
+      fetch(`${API}/insights?period=${period}`, { headers: HEADERS })
+        .then(r => {
+          if (!r.ok) throw new Error('insight failed');
+          return r.json();
+        })
+        .catch(() => null),
+      fetch(`${API}/top-domains?period=${period}&limit=5`, { headers: HEADERS })
+        .then(r => r.json())
+        .catch(() => ({ domains: [] })),
     ]).then(([scoresData, insightData, domainsData]) => {
       const s = scoresData.data || [];
-      cache.current[period] = { scores: s, insight: insightData, domains: domainsData.domains || [], fetchedAt: Date.now() };
+      const hasInsightError = insightData === null;
+
+      cache.current[period] = {
+        scores: s,
+        insight: insightData,
+        insightError: hasInsightError,
+        domains: domainsData.domains || [],
+        fetchedAt: Date.now(),
+      };
+
       setScores(s);
       setInsight(insightData);
+      setInsightError(hasInsightError);
       setDomains(domainsData.domains || []);
       setLoading(false);
-    }).catch(() => setLoading(false));
+      setInsightLoading(false);
+    }).catch(() => {
+      setLoading(false);
+      setInsightLoading(false);
+      setInsightError(true);
+    });
   }, [period]);
 
   useEffect(() => {
-    fetch(`${API}/goals`, { headers: HEADERS }).then(r => r.json()).then(d => {
-      setGoals(Array.isArray(d) ? d : []);
-    }).catch(() => {});
+    fetch(`${API}/goals`, { headers: HEADERS })
+      .then(r => r.json())
+      .then(d => setGoals(Array.isArray(d) ? d : []))
+      .catch(() => {});
   }, []);
 
-  const totalScore  = scores.reduce((s, e) => s + e.total_score, 0);
-  const totalProd   = scores.reduce((s, e) => s + e.productive, 0);
-  const totalUnprod = scores.reduce((s, e) => s + e.unproductive, 0);
+  const totalScore   = scores.reduce((s, e) => s + e.total_score, 0);
+  const totalProd    = scores.reduce((s, e) => s + e.productive, 0);
+  const totalUnprod  = scores.reduce((s, e) => s + e.unproductive, 0);
   const totalNeutral = scores.reduce((s, e) => s + e.neutral, 0);
-  const totalEvents = scores.reduce((s, e) => s + e.total_events, 0);
-  const focusMinutes = totalEvents; // 1 heartbeat = 1 minute active
+  const totalEvents  = scores.reduce((s, e) => s + e.total_events, 0);
+  const focusMinutes = totalEvents;
   const focusHours   = Math.floor(focusMinutes / 60);
   const focusMins    = focusMinutes % 60;
   const prodPct      = totalEvents > 0 ? Math.round((totalProd   / totalEvents) * 100) : 0;
   const unprodPct    = totalEvents > 0 ? Math.round((totalUnprod / totalEvents) * 100) : 0;
   const neutralPct   = totalEvents > 0 ? Math.max(0, 100 - prodPct - unprodPct) : 0;
 
-  // Daily: scaffold all hours up to now so chart is always full-width
   const chartScores = (() => {
     if (period !== 'daily') return scores;
     const n = new Date();
@@ -209,9 +382,6 @@ export default function Dashboard() {
     });
   })();
 
-
-
-  // Cumulative trend
   let running = 0;
   const cumulData = chartScores.map(s => ({ ...s, cumul: (running += s.total_score) }));
 
@@ -226,14 +396,23 @@ export default function Dashboard() {
       color: '#f0f0f2',
       WebkitFontSmoothing: 'antialiased',
     }}>
+      <PageLoader visible={loading} />
       <style>{`
         @keyframes fadeUp {
           from { opacity: 0; transform: translateY(16px); }
           to   { opacity: 1; transform: translateY(0); }
         }
-        @keyframes tooltipIn {
-          from { opacity: 0; transform: translateX(-50%) translateY(calc(-100% + 6px)); }
-          to   { opacity: 1; transform: translateX(-50%) translateY(-100%); }
+        @keyframes boltPulse {
+          0%, 100% { opacity: 0.15; transform: scale(0.9); }
+          50%       { opacity: 1;    transform: scale(1.15); }
+        }
+        @keyframes boltGlow {
+          0%, 100% { box-shadow: 0 0 0px rgba(99,102,241,0); }
+          50%       { box-shadow: 0 0 24px rgba(99,102,241,0.6); }
+        }
+        @keyframes shimmer {
+          0%   { background-position: -200% 0; }
+          100% { background-position: 200% 0; }
         }
         .fade-up { animation: fadeUp 0.45s cubic-bezier(0.16,1,0.3,1) forwards; }
         .card {
@@ -241,9 +420,7 @@ export default function Dashboard() {
           border: 1px solid rgba(255,255,255,0.07);
           border-radius: 16px;
         }
-        .card-hover {
-          transition: border-color 0.2s, background 0.2s;
-        }
+        .card-hover { transition: border-color 0.2s, background 0.2s; }
         .card-hover:hover {
           border-color: rgba(255,255,255,0.12);
           background: rgba(255,255,255,0.06);
@@ -271,6 +448,19 @@ export default function Dashboard() {
         }
         .domain-row { transition: background 0.15s; border-radius: 10px; }
         .domain-row:hover { background: rgba(255,255,255,0.04); }
+        .bolt-icon {
+          animation: boltPulse 1.4s ease-in-out infinite, boltGlow 1.4s ease-in-out infinite;
+        }
+        .shimmer-line {
+          background: linear-gradient(90deg,
+            rgba(255,255,255,0.04) 25%,
+            rgba(255,255,255,0.09) 50%,
+            rgba(255,255,255,0.04) 75%
+          );
+          background-size: 200% 100%;
+          animation: shimmer 1.8s ease-in-out infinite;
+          border-radius: 4px;
+        }
         ::-webkit-scrollbar { width: 0; }
       `}</style>
 
@@ -332,45 +522,51 @@ export default function Dashboard() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 10 }}
               className="fade-up">
 
-              {/* Score */}
-              <div className="card" style={{ padding: '22px 24px' }}>
-                <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', marginBottom: 10 }}>
-                  Productivity Score
-                </div>
-                <div style={{
-                  fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1,
-                  color: loading ? 'rgba(255,255,255,0.15)' : totalScore > 0 ? '#34d399' : totalScore < 0 ? '#f87171' : 'rgba(255,255,255,0.5)',
-                }}>
-                  {loading ? '—' : `${totalScore > 0 ? '+' : ''}${totalScore}`}
-                </div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
-                  {loading ? '' : `${prodPct}% productive`}
-                </div>
-              </div>
+              {!loading && (
+                <>
+                  {/* Score */}
+                  <div className="card" style={{ padding: '22px 24px' }}>
+                    <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', marginBottom: 10 }}>
+                      Productivity Score
+                    </div>
+                    <div style={{
+                      fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1,
+                      color: totalScore > 0 ? '#34d399' : totalScore < 0 ? '#f87171' : 'rgba(255,255,255,0.5)',
+                    }}>
+                      {`${totalScore > 0 ? '+' : ''}${totalScore}`}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
+                      {`${prodPct}% productive`}
+                    </div>
+                  </div>
 
-              {/* Total Events */}
-              <div className="card" style={{ padding: '22px 24px' }}>
-                <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', marginBottom: 10 }}>
-                  Total Events
-                </div>
-                <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1, color: '#f0f0f2' }}>
-                  {loading ? '—' : totalEvents}
-                </div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
-                  {PERIOD_LABELS[period].toLowerCase()}
-                </div>
-              </div>
+                  {/* Total Events */}
+                  <div className="card" style={{ padding: '22px 24px' }}>
+                    <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', marginBottom: 10 }}>
+                      Total Events
+                    </div>
+                    <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1, color: '#f0f0f2' }}>
+                      {totalEvents}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
+                      {PERIOD_LABELS[period].toLowerCase()}
+                    </div>
+                  </div>
 
-              {/* Focus Time */}
-              <div className="card" style={{ padding: '22px 24px' }}>
-                <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', marginBottom: 10 }}>
-                  Focus Time
-                </div>
-                <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1, color: '#f0f0f2' }}>
-                  {loading ? '—' : focusHours > 0 ? `${focusHours}h ${focusMins}m` : `${focusMins}m`}
-                </div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>active {PERIOD_LABELS[period].toLowerCase()}</div>
-              </div>
+                  {/* Focus Time */}
+                  <div className="card" style={{ padding: '22px 24px' }}>
+                    <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', marginBottom: 10 }}>
+                      Focus Time
+                    </div>
+                    <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1, color: '#f0f0f2' }}>
+                      {focusHours > 0 ? `${focusHours}h ${focusMins}m` : `${focusMins}m`}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
+                      active {PERIOD_LABELS[period].toLowerCase()}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Split color bar */}
@@ -410,7 +606,7 @@ export default function Dashboard() {
             {/* Charts row */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 10, marginBottom: 10 }}>
 
-              {/* Line chart */}
+              {/* Area chart */}
               <div className="card fade-up" style={{ padding: '24px 24px 14px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
                   <div>
@@ -420,21 +616,20 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 14, fontSize: 11, color: 'rgba(255,255,255,0.35)', paddingTop: 2 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <span style={{ width: 10, height: 10, borderRadius: 2, background: '#34d399', opacity: 0.8, display: 'inline-block' }} /> Productive
-                    </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <span style={{ width: 10, height: 10, borderRadius: 2, background: '#888780', opacity: 0.5, display: 'inline-block' }} /> Neutral
-                    </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <span style={{ width: 10, height: 10, borderRadius: 2, background: '#f87171', opacity: 0.8, display: 'inline-block' }} /> Unproductive
-                    </span>
+                    {[
+                      { color: '#34d399', label: 'Productive' },
+                      { color: '#888780', label: 'Neutral', opacity: 0.5 },
+                      { color: '#f87171', label: 'Unproductive' },
+                    ].map(({ color, label, opacity }) => (
+                      <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <span style={{ width: 10, height: 10, borderRadius: 2, background: color, opacity: opacity ?? 0.8, display: 'inline-block' }} />
+                        {label}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
-                {loading ? (
-                  <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>Loading…</div>
-                ) : chartScores.length === 0 ? (
+                {loading ? null : chartScores.length === 0 ? (
                   <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>No data yet</div>
                 ) : (
                   <ResponsiveContainer width="100%" height={200}>
@@ -463,20 +658,10 @@ export default function Dashboard() {
                       <YAxis hide />
                       <Tooltip content={<ScoreTooltip period={period} />} cursor={{ stroke: 'rgba(255,255,255,0.08)', strokeWidth: 1 }} />
                       <ReferenceLine y={0} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
-                      <Area type="monotone" dataKey="productive"
-                        stroke="#34d399" strokeWidth={1.5}
-                        fill="url(#gProd)" stackId="1" dot={false}
-                        activeDot={false} />
-                      <Area type="monotone" dataKey="neutral"
-                        stroke="rgba(136,135,128,0.4)" strokeWidth={1}
-                        fill="url(#gNeutral)" stackId="1" dot={false} activeDot={false} />
-                      <Area type="monotone" dataKey="unproductive"
-                        stroke="#f87171" strokeWidth={1.5}
-                        fill="url(#gUnprod)" stackId="1" dot={false}
-                        activeDot={false} />
-                      <Bar dataKey="total_events" fill="transparent"
-                        isAnimationActive={false}
-                        activeBar={{ fill: 'rgba(255,255,255,0.04)', stroke: 'none' }} />
+                      <Area type="monotone" dataKey="productive" stroke="#34d399" strokeWidth={1.5} fill="url(#gProd)" stackId="1" dot={false} activeDot={false} />
+                      <Area type="monotone" dataKey="neutral" stroke="rgba(136,135,128,0.4)" strokeWidth={1} fill="url(#gNeutral)" stackId="1" dot={false} activeDot={false} />
+                      <Area type="monotone" dataKey="unproductive" stroke="#f87171" strokeWidth={1.5} fill="url(#gUnprod)" stackId="1" dot={false} activeDot={false} />
+                      <Bar dataKey="total_events" fill="transparent" isAnimationActive={false} activeBar={{ fill: 'rgba(255,255,255,0.04)', stroke: 'none' }} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 )}
@@ -486,7 +671,7 @@ export default function Dashboard() {
               <div className="card fade-up" style={{ padding: '24px 20px 14px' }}>
                 <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', marginBottom: 3 }}>Trend</div>
                 <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>Cumulative score</div>
-                {!loading && cumulData.length > 0 ? (
+                {loading ? null : cumulData.length > 0 ? (
                   <ResponsiveContainer width="100%" height={200}>
                     <AreaChart data={cumulData} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
                       <defs>
@@ -498,15 +683,11 @@ export default function Dashboard() {
                       <XAxis hide />
                       <YAxis hide />
                       <Tooltip content={<ScoreTooltip period={period} />} cursor={{ stroke: 'rgba(99,102,241,0.2)', strokeWidth: 1 }} />
-                      <Area type="monotone" dataKey="cumul" stroke="#6366f1" strokeWidth={2}
-                        fill="url(#areaFill)" dot={false}
-                        activeDot={{ r: 4, fill: '#6366f1', strokeWidth: 0 }} />
+                      <Area type="monotone" dataKey="cumul" stroke="#6366f1" strokeWidth={2} fill="url(#areaFill)" dot={false} activeDot={{ r: 4, fill: '#6366f1', strokeWidth: 0 }} />
                     </AreaChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>
-                    {loading ? 'Loading…' : 'No data'}
-                  </div>
+                  <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>No data</div>
                 )}
               </div>
             </div>
@@ -520,7 +701,7 @@ export default function Dashboard() {
                 <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>
                   Top 5 domains {PERIOD_LABELS[period].toLowerCase()}
                 </div>
-                {domains.length === 0 ? (
+                {loading ? null : domains.length === 0 ? (
                   <div style={{ color: 'rgba(255,255,255,0.15)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>No data yet</div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -529,9 +710,7 @@ export default function Dashboard() {
                       const pct = Math.round((d.visit_count / maxVisits) * 100);
                       const color = d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.25)';
                       return (
-                        <div key={d.domain} className="domain-row" style={{
-                          display: 'flex', alignItems: 'center', gap: 12, padding: '8px 6px',
-                        }}>
+                        <div key={d.domain} className="domain-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 6px' }}>
                           <div style={{
                             width: 22, height: 22, borderRadius: 6,
                             background: 'rgba(255,255,255,0.05)',
@@ -544,10 +723,7 @@ export default function Dashboard() {
                               {d.domain}
                             </div>
                             <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
-                              <div style={{
-                                height: '100%', borderRadius: 999, width: `${pct}%`,
-                                background: color, transition: 'width 0.6s ease',
-                              }} />
+                              <div style={{ height: '100%', borderRadius: 999, width: `${pct}%`, background: color, transition: 'width 0.6s ease' }} />
                             </div>
                           </div>
                           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }}>{d.visit_count}x</div>
@@ -564,7 +740,7 @@ export default function Dashboard() {
                 )}
               </div>
 
-              {/* Insight */}
+              {/* AI Insight */}
               <div className="card fade-up" style={{ padding: '24px', position: 'relative', overflow: 'hidden' }}>
                 <div style={{
                   position: 'absolute', top: -60, right: -60, width: 200, height: 200,
@@ -583,15 +759,19 @@ export default function Dashboard() {
                 </div>
                 <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 16 }}>AI-generated summary</div>
 
-                {insight ? (
+                {insightLoading ? (
+                  <InsightUnavailable reason="loading" />
+                ) : insightError ? (
+                  <InsightUnavailable reason="offline" />
+                ) : insight ? (
                   <>
                     <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, marginBottom: 20, letterSpacing: '-0.1px' }}>
                       {insight.insight}
                     </p>
                     <div style={{ display: 'flex', gap: 8, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                       {[
-                        { label: 'Events', val: insight.stats.total_events },
-                        { label: 'Score', val: insight.stats.total_score > 0 ? `+${insight.stats.total_score}` : insight.stats.total_score },
+                        { label: 'Events',     val: insight.stats.total_events },
+                        { label: 'Score',      val: insight.stats.total_score > 0 ? `+${insight.stats.total_score}` : insight.stats.total_score },
                         { label: 'Productive', val: insight.stats.productive },
                       ].map(s => (
                         <div key={s.label} style={{
@@ -605,9 +785,7 @@ export default function Dashboard() {
                     </div>
                   </>
                 ) : (
-                  <div style={{ color: 'rgba(255,255,255,0.15)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
-                    {loading ? 'Loading…' : 'No insight available'}
-                  </div>
+                  <InsightUnavailable reason="no-data" />
                 )}
               </div>
             </div>
@@ -647,7 +825,6 @@ export default function Dashboard() {
                     {goal.breached ? 'LIMIT REACHED' : goal.active ? 'ACTIVE' : 'PAUSED'}
                   </div>
                 </div>
-
                 <div style={{ marginBottom: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 8 }}>
                     <span>{Math.round(goal.used_minutes)} min used</span>
@@ -662,7 +839,6 @@ export default function Dashboard() {
                     }} />
                   </div>
                 </div>
-
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div style={{
                     fontSize: 30, fontWeight: 700, letterSpacing: '-1px',
