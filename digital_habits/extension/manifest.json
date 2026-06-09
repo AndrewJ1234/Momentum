@@ -19,9 +19,13 @@
 ],
 
 "web_accessible_resources": [{
-  "resources": ["blocked.html"],
+  "resources": ["blocked.html", "rating.js", "rating.html", "icons/*"],
   "matches": ["<all_urls>"]
 }],
+
+"action": {
+  "default_icon": "icons/icon48.png"
+},
 
 "icons": {
     "48": "icons/icon48.png",

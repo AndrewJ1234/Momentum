@@ -111,40 +111,30 @@ async function checkPeakHourPrompt() {
         type: 'basic',
         iconUrl: 'icons/icon48.png',
         title: '⚡ Momentum — How focused are you?',
-        message: data.question,
-        buttons: data.options.map(o => ({ title: o.label })),
+        message: `Hour ${data.hour}: tap to rate your focus level during this time.`,
         requireInteraction: true,
       });
-      chrome.storage.session.set({ pendingPeakHour: data.hour });
+      chrome.storage.local.set({ pendingPeakHour: data.hour });
     }
   } catch (err) {
     console.warn('[Momentum] Peak hour prompt check failed:', err.message);
   }
 }
 
-// Handle notification button clicks — submit the rating
-chrome.notifications.onButtonClicked.addListener(async (notifId, btnIndex) => {
+chrome.notifications.onClicked.addListener(async (notifId) => {
   if (notifId !== 'peak-hour-prompt') return;
   chrome.notifications.clear(notifId);
 
-  const { pendingPeakHour } = await chrome.storage.session.get('pendingPeakHour');
-  if (pendingPeakHour == null) return;
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab?.id || tab.url?.startsWith('chrome://')) return;
 
-  const token = await getToken();
-  if (!token) return;
-
-  await fetch(`${API_URL}/peak-hours`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ hour: pendingPeakHour, rating: btnIndex }),
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    files: ['rating-inject.js'],
   });
-
-  chrome.storage.session.remove('pendingPeakHour');
-  console.log(`[Momentum] Rated hour ${pendingPeakHour}: ${btnIndex}`);
+  chrome.tabs.sendMessage(tab.id, { action: 'show-rating' });
 });
+
 
 chrome.tabs.onActivated.addListener(() => {
   chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
