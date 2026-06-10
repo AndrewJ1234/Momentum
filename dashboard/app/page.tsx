@@ -24,9 +24,16 @@ interface ScoreEntry {
   neutral: number;
 }
 
+interface StructuredInsight {
+  working: string | null;
+  habit:   string | null;
+  tip:     string | null;
+  error?:  string;
+}
+
 interface Insight {
   stats: { total_events: number; productive: number; unproductive: number; total_score: number };
-  insight: string;
+  insight: StructuredInsight | string;
 }
 
 interface Domain {
@@ -768,37 +775,44 @@ export default function Dashboard() {
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    {apps.map((a, i) => {
-                      const maxSec = apps[0]?.total_seconds || 1;
-                      const pct = Math.round((a.total_seconds / maxSec) * 100);
-                      const color = a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.25)';
-                      return (
-                        <div key={a.app_name} className="domain-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 6px' }}>
-                          <div style={{
-                            width: 22, height: 22, borderRadius: 6,
-                            background: 'rgba(255,255,255,0.05)',
-                            border: '1px solid rgba(255,255,255,0.07)',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.3)', flexShrink: 0,
-                          }}>{i + 1}</div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 500, color: '#f0f0f2', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {a.app_name}
+                    {(() => {
+                      const hasDuration = apps.some(a => a.total_seconds > 0);
+                      const maxVal = hasDuration
+                        ? (apps[0]?.total_seconds || 1)
+                        : (apps[0]?.session_count || 1);
+                      return apps.map((a, i) => {
+                        const val = hasDuration ? a.total_seconds : a.session_count;
+                        const pct = Math.round((val / maxVal) * 100);
+                        const color = a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.25)';
+                        const metric = hasDuration ? formatSeconds(a.total_seconds) : `${a.session_count}x`;
+                        return (
+                          <div key={a.app_name} className="domain-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 6px' }}>
+                            <div style={{
+                              width: 22, height: 22, borderRadius: 6,
+                              background: 'rgba(255,255,255,0.05)',
+                              border: '1px solid rgba(255,255,255,0.07)',
+                              display: 'flex', alignItems: 'center', justifyContent: 'center',
+                              fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.3)', flexShrink: 0,
+                            }}>{i + 1}</div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 13, fontWeight: 500, color: '#f0f0f2', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {a.app_name}
+                              </div>
+                              <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
+                                <div style={{ height: '100%', borderRadius: 999, width: `${pct}%`, background: color, transition: 'width 0.6s ease' }} />
+                              </div>
                             </div>
-                            <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
-                              <div style={{ height: '100%', borderRadius: 999, width: `${pct}%`, background: color, transition: 'width 0.6s ease' }} />
-                            </div>
+                            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }}>{metric}</div>
+                            <div style={{
+                              fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 5,
+                              background: a.label === 'productive' ? 'rgba(52,211,153,0.1)' : a.label === 'unproductive' ? 'rgba(248,113,113,0.1)' : 'rgba(255,255,255,0.05)',
+                              color: a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.3)',
+                              letterSpacing: '0.02em',
+                            }}>{a.label}</div>
                           </div>
-                          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }}>{formatSeconds(a.total_seconds)}</div>
-                          <div style={{
-                            fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 5,
-                            background: a.label === 'productive' ? 'rgba(52,211,153,0.1)' : a.label === 'unproductive' ? 'rgba(248,113,113,0.1)' : 'rgba(255,255,255,0.05)',
-                            color: a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.3)',
-                            letterSpacing: '0.02em',
-                          }}>{a.label}</div>
-                        </div>
-                      );
-                    })}
+                        );
+                      });
+                    })()}
                   </div>
                 )}
               </div>
@@ -827,26 +841,57 @@ export default function Dashboard() {
                 ) : insightError ? (
                   <InsightUnavailable reason="offline" />
                 ) : insight ? (
-                  <>
-                    <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, marginBottom: 20, letterSpacing: '-0.1px' }}>
-                      {insight.insight}
-                    </p>
-                    <div style={{ display: 'flex', gap: 8, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                      {[
-                        { label: 'Events',     val: insight.stats.total_events },
-                        { label: 'Score',      val: insight.stats.total_score > 0 ? `+${insight.stats.total_score}` : insight.stats.total_score },
-                        { label: 'Productive', val: insight.stats.productive },
-                      ].map(s => (
-                        <div key={s.label} style={{
-                          flex: 1, background: 'rgba(255,255,255,0.04)', borderRadius: 10,
-                          padding: '10px 12px', border: '1px solid rgba(255,255,255,0.06)',
-                        }}>
-                          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{s.label}</div>
-                          <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.5px', color: '#f0f0f2' }}>{s.val}</div>
+                  (() => {
+                    const si = typeof insight.insight === 'object' ? insight.insight as any : null;
+                    const sections = si ? [
+                      { key: 'working', icon: '✅', label: "What's Working", text: si.working, accent: '#34d399', bg: 'rgba(52,211,153,0.06)', border: 'rgba(52,211,153,0.15)' },
+                      { key: 'habit',   icon: '⚠️', label: 'Habit to Break', text: si.habit,   accent: '#f59e0b', bg: 'rgba(245,158,11,0.06)',  border: 'rgba(245,158,11,0.18)'  },
+                      { key: 'tip',     icon: '💡', label: "Today's Tip",    text: si.tip,     accent: '#818cf8', bg: 'rgba(99,102,241,0.07)',  border: 'rgba(99,102,241,0.2)'  },
+                    ].filter(s => s.text) : null;
+                    return (
+                      <>
+                        {sections ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {sections.map(s => (
+                              <div key={s.key} style={{
+                                background: s.bg,
+                                border: `1px solid ${s.border}`,
+                                borderRadius: 10,
+                                padding: '12px 14px',
+                              }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                                  <span style={{ fontSize: 13 }}>{s.icon}</span>
+                                  <span style={{ fontSize: 11, fontWeight: 600, color: s.accent, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{s.label}</span>
+                                </div>
+                                <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', lineHeight: 1.65, margin: 0, letterSpacing: '-0.1px' }}>
+                                  {s.text}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, marginBottom: 16, letterSpacing: '-0.1px' }}>
+                            {typeof insight.insight === 'string' ? insight.insight : '—'}
+                          </p>
+                        )}
+                        <div style={{ display: 'flex', gap: 8, marginTop: 14, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                          {[
+                            { label: 'Events',     val: insight.stats.total_events },
+                            { label: 'Score',      val: insight.stats.total_score > 0 ? `+${insight.stats.total_score}` : insight.stats.total_score },
+                            { label: 'Productive', val: insight.stats.productive },
+                          ].map(s => (
+                            <div key={s.label} style={{
+                              flex: 1, background: 'rgba(255,255,255,0.04)', borderRadius: 10,
+                              padding: '10px 12px', border: '1px solid rgba(255,255,255,0.06)',
+                            }}>
+                              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{s.label}</div>
+                              <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.5px', color: '#f0f0f2' }}>{s.val}</div>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </>
+                      </>
+                    );
+                  })()
                 ) : (
                   <InsightUnavailable reason="no-data" />
                 )}

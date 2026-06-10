@@ -2,7 +2,9 @@ from urllib.parse import urlparse
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, Query
 import httpx
+import json
 import os
+import re
 
 load_dotenv()
 
@@ -84,18 +86,41 @@ async def classify(url: str, title: str, page_context: str = "", db_label: str |
 
     return label, SCORE_MAP[label]
 
-async def generate_insight(stats: dict) -> str:
+def _parse_json_response(raw: str) -> dict | None:
+    """Extract the first JSON object from a model response, stripping markdown fences."""
+    raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
+    # Strip ```json ... ``` fences
+    m = re.search(r"```(?:json)?\s*([\s\S]+?)```", raw)
+    if m:
+        raw = m.group(1).strip()
+    # Find first {...} block
+    m = re.search(r"\{[\s\S]+\}", raw)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except json.JSONDecodeError:
+        return None
+
+async def generate_insight(stats: dict) -> dict:
+    top_prod   = ", ".join(stats.get("top_productive",   [])[:3]) or "none"
+    top_unprod = ", ".join(stats.get("top_unproductive", [])[:3]) or "none"
+    prod_pct   = round(stats["productive"] / stats["total_events"] * 100) if stats["total_events"] else 0
+
     prompt = (
-        f"You are a productivity coach. Based on this data, give a short 2-3 sentence "
-        f"insight and one actionable tip. Be direct and specific.\n\n"
+        "You are a productivity coach. Reply ONLY with a valid JSON object — no markdown, no explanation.\n"
+        "Schema: {\"working\": \"str\", \"habit\": \"str\", \"tip\": \"str\"}\n\n"
         f"Period: {stats['period']}\n"
-        f"Total events: {stats['total_events']}\n"
-        f"Productive: {stats['productive']}\n"
-        f"Unproductive: {stats['unproductive']}\n"
-        f"Neutral: {stats['neutral']}\n"
-        f"Total score: {stats['total_score']}\n"
-        f"Top productive domains: {', '.join(stats.get('top_productive', []))}\n"
-        f"Top unproductive domains: {', '.join(stats.get('top_unproductive', []))}\n"
+        f"Productive: {stats['productive']} events ({prod_pct}%)\n"
+        f"Unproductive: {stats['unproductive']} events\n"
+        f"Score: {stats['total_score']}\n"
+        f"Top productive: {top_prod}\n"
+        f"Top unproductive: {top_unprod}\n\n"
+        "Rules:\n"
+        "- working: 1-2 sentences on what is going well, cite specific sites/scores\n"
+        "- habit: 1-2 sentences on the single biggest habit to break, cite specific sites\n"
+        "- tip: one concrete scheduling action the user can take today\n"
+        "Output the JSON object now:"
     )
     try:
         async with httpx.AsyncClient(timeout=30) as client:
@@ -103,6 +128,11 @@ async def generate_insight(stats: dict) -> str:
                 f"{os.getenv('OLLAMA_URL')}/api/generate",
                 json={"model": "qwen3.5", "prompt": prompt, "stream": False, "think": False}
             )
-            return response.json()["response"].strip()
+            raw = response.json()["response"].strip()
+            parsed = _parse_json_response(raw)
+            if parsed and all(k in parsed for k in ("working", "habit", "tip")):
+                return parsed
+            # Fallback: treat whole response as a tip
+            return {"working": None, "habit": None, "tip": raw[:300] if raw else None}
     except Exception as e:
-        return f"Unable to generate insight: {str(e)}"
+        return {"working": None, "habit": None, "tip": None, "error": str(e)}
