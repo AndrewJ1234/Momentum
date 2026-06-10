@@ -2,8 +2,8 @@ const API_URL                    = 'http://127.0.0.1:8000';
 const FLUSH_ALARM                = 'momentum-flush';
 const GOAL_CHECK_ALARM           = 'momentum-goal-check';
 const PEAK_HOUR_ALARM            = 'momentum-peak-hour';
-const FLUSH_INTERVAL_MINUTES     = 60;
-const GOAL_CHECK_INTERVAL_MINUTES = 5;
+const FLUSH_INTERVAL_MINUTES     = 1;  // TODO: set to 60 before shipping
+const GOAL_CHECK_INTERVAL_MINUTES = 1;  // TODO: set to 5 before shipping
 const MAX_BATCH_SIZE             = 500;
 const tabContextMap              = {};
 const HEARTBEAT_ALARM = 'momentum-heartbeat';
@@ -105,35 +105,41 @@ async function checkPeakHourPrompt() {
     });
     if (!res.ok) return;
     const data = await res.json();
+    if (!data.should_prompt) return;
 
-    if (data.should_prompt) {
-      chrome.notifications.create('peak-hour-prompt', {
-        type: 'basic',
-        iconUrl: 'icons/icon48.png',
-        title: '⚡ Momentum — How focused are you?',
-        message: `Hour ${data.hour}: tap to rate your focus level during this time.`,
-        requireInteraction: true,
-      });
-      chrome.storage.local.set({ pendingPeakHour: data.hour });
-    }
+    chrome.storage.local.set({ pendingPeakHour: data.hour });
+    showRatingOverlay();
   } catch (err) {
     console.warn('[Momentum] Peak hour prompt check failed:', err.message);
   }
 }
 
-chrome.notifications.onClicked.addListener(async (notifId) => {
-  if (notifId !== 'peak-hour-prompt') return;
-  chrome.notifications.clear(notifId);
+async function showRatingOverlay() {
+  const windows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
 
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab?.id || tab.url?.startsWith('chrome://')) return;
+  let target = null;
+  for (const win of windows) {
+    if (!win.focused) continue;
+    target = win.tabs?.find(t => t.active && t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('chrome-extension://')) ?? null;
+    if (target) break;
+  }
+  if (!target) {
+    for (const win of windows) {
+      target = win.tabs?.find(t => t.active && t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('chrome-extension://')) ?? null;
+      if (target) break;
+    }
+  }
+  if (!target) return;
 
-  await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    files: ['rating-inject.js'],
-  });
-  chrome.tabs.sendMessage(tab.id, { action: 'show-rating' });
-});
+  const ratingUrl = chrome.runtime.getURL('rating.html');
+  chrome.tabs.sendMessage(target.id, { action: 'show-rating', ratingUrl })
+    .catch(() => {
+      chrome.scripting.executeScript({
+        target: { tabId: target.id },
+        files: ['rating-inject.js'],
+      });
+    });
+}
 
 
 chrome.tabs.onActivated.addListener(() => {
@@ -220,12 +226,14 @@ async function flushToAPI() {
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create(FLUSH_ALARM,      { periodInMinutes: FLUSH_INTERVAL_MINUTES });
   chrome.alarms.create(GOAL_CHECK_ALARM, { periodInMinutes: GOAL_CHECK_INTERVAL_MINUTES });
-  chrome.alarms.create(PEAK_HOUR_ALARM,  { periodInMinutes: 60 });
+  chrome.alarms.create(PEAK_HOUR_ALARM,  { periodInMinutes: 1 }); // TODO: set to 60 before shipping
   chrome.alarms.create(HEARTBEAT_ALARM,  { periodInMinutes: HEARTBEAT_INTERVAL });
+
+  // Dev token — replace before shipping
+  chrome.storage.local.set({ momentum_token: 'dev-token-123' });
 
   console.log('[Momentum] Installed. Alarms set.');
 
-  // Run immediately on install so we don't wait for the first alarm tick
   refreshGoalStatus();
   checkPeakHourPrompt();
 });
@@ -234,5 +242,10 @@ chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === FLUSH_ALARM)      flushToAPI();
   if (alarm.name === GOAL_CHECK_ALARM) refreshGoalStatus();
   if (alarm.name === PEAK_HOUR_ALARM)  checkPeakHourPrompt();
-  if (alarm.name === HEARTBEAT_ALARM)  handleHeartbeat(); 
+  if (alarm.name === HEARTBEAT_ALARM)  handleHeartbeat();
+});
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg.action === 'test-show-rating') showRatingOverlay();
+  if (msg.action === 'test-flush')       flushToAPI();
 });

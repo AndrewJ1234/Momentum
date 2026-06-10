@@ -11,6 +11,7 @@ class Event(Base):
     url = Column(String, nullable=True)
     title = Column(String, nullable=True)
     app_name = Column(String, nullable=True)
+    duration_seconds = Column(Float, nullable=True)  # seconds spent in this app/tab
     timestamp = Column(DateTime, nullable=False)
     source = Column(String, nullable=False)  # "extension" or "tracker"
     label = Column(String, nullable=True)    # "productive", "neutral", "unproductive"

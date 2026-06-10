@@ -8,13 +8,21 @@ load_dotenv()
 
 PRODUCTIVE = {
     "github.com", "stackoverflow.com", "docs.python.org",
-    "developer.mozilla.org", "notion.so", "linear.app",
-    "figma.com", "claude.ai", "chat.openai.com"
+    "developer.mozilla.org", "notion.so", "linear.app", "slack.com", "teams.microsoft.com", "zoom.us",
+    "app.notion.com", "canva.com", "drive.google.com", "docs.google.com", "sheets.google.com",
+
 }
 
 UNPRODUCTIVE = {
+    # Social media
     "twitter.com", "x.com", "instagram.com", "tiktok.com",
-    "facebook.com", "reddit.com", "netflix.com", "youtube.com"
+    "facebook.com", "reddit.com", "youtube.com", "twitch.tv",
+    "snapchat.com", "pinterest.com", "tumblr.com", "threads.net",
+    # Streaming
+    "netflix.com", "hulu.com", "disneyplus.com", "primevideo.com",
+    "hbomax.com", "max.com", "peacocktv.com", "paramountplus.com",
+    "appletv.com", "tv.apple.com", "crunchyroll.com", "funimation.com",
+    "espn.com", "espnplus.com", "sling.com", "fubo.tv", "discoveryplus.com",
 }
 
 NEUTRAL = {

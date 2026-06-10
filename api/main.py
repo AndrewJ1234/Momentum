@@ -2,9 +2,16 @@ from fastapi import FastAPI
 from routes import goals, peak_hours, top_domains
 from routes import tracker, sessions, scores
 from fastapi.middleware.cors import CORSMiddleware
-# from routes.top_domains import router as top_domains
+from database import engine
+from sqlalchemy import text
 
 app = FastAPI()
+
+@app.on_event("startup")
+def run_migrations():
+    with engine.connect() as conn:
+        conn.execute(text("ALTER TABLE events ADD COLUMN IF NOT EXISTS duration_seconds FLOAT;"))
+        conn.commit()
 
 app.add_middleware(
     CORSMiddleware,

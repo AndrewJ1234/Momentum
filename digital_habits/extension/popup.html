@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 220px;
+      background: #0c0c0f;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f0f0f2;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .logo-icon {
+      width: 24px; height: 24px; border-radius: 6px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px;
+    }
+    .logo span { font-size: 13px; font-weight: 600; letter-spacing: -0.3px; }
+    .divider { height: 1px; background: rgba(255,255,255,0.07); }
+    button {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.06);
+      color: #f0f0f2;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s;
+    }
+    button:hover { background: rgba(255,255,255,0.1); }
+    .label { font-size: 10px; color: rgba(255,255,255,0.3); letter-spacing: 0.04em; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    <span>Momentum</span>
+  </div>
+  <div class="divider"></div>
+  <p class="label">Testing</p>
+  <button id="test-rating">Show focus rating overlay</button>
+  <button id="test-flush">Flush data to API</button>
+  <script src="popup.js"></script>
+</body>
+</html>

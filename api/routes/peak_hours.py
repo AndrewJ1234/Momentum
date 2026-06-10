@@ -141,6 +141,125 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db), _=Depen
     return {"prompting_enabled": settings.prompting_enabled}
 
 
+@router.get("/peak-hours/correlation")
+def get_correlation(days: int = 30, db: Session = Depends(get_db), _=Depends(verify_token)):
+    """
+    For each hour 0-23, returns avg focus rating + productivity % from actual browsing.
+    Used to show the correlation between self-reported focus and real productivity.
+    """
+    rating_rows = db.execute(text("""
+        SELECT hour,
+               ROUND(AVG(rating)::numeric, 2) AS avg_rating,
+               COUNT(*) AS rating_count
+        FROM peak_hour_ratings
+        WHERE rated_date >= CURRENT_DATE - :days * INTERVAL '1 day'
+        GROUP BY hour ORDER BY hour
+    """), {"days": days}).fetchall()
+
+    score_rows = db.execute(text("""
+        SELECT EXTRACT(HOUR FROM timestamp)::int AS hour,
+               COUNT(*) FILTER (WHERE label = 'productive')   AS productive,
+               COUNT(*) FILTER (WHERE label = 'unproductive') AS unproductive,
+               COUNT(*) AS total
+        FROM events
+        WHERE timestamp >= NOW() - :days * INTERVAL '1 day'
+        GROUP BY EXTRACT(HOUR FROM timestamp) ORDER BY hour
+    """), {"days": days}).fetchall()
+
+    rating_map = {r.hour: {"avg_rating": float(r.avg_rating), "count": r.rating_count} for r in rating_rows}
+    score_map  = {r.hour: {
+        "productivity_pct": round(r.productive / r.total * 100) if r.total > 0 else None,
+        "total_events": r.total,
+    } for r in score_rows}
+
+    hours = []
+    for h in range(24):
+        ri = rating_map.get(h, {})
+        si = score_map.get(h, {})
+        hours.append({
+            "hour":             h,
+            "avg_rating":       ri.get("avg_rating"),
+            "rating_count":     ri.get("count", 0),
+            "productivity_pct": si.get("productivity_pct"),
+            "total_events":     si.get("total_events", 0),
+        })
+    return {"hours": hours}
+
+
+@router.get("/peak-hours/ai-insights")
+async def get_ai_insights(days: int = 30, db: Session = Depends(get_db), _=Depends(verify_token)):
+    """
+    AI analysis of peak hours correlated with actual productivity.
+    Returns specific, data-backed claims about the user's best work windows.
+    """
+    # Reuse correlation data
+    corr = get_correlation(days, db, _)
+    active = [h for h in corr["hours"] if h["avg_rating"] is not None or h["productivity_pct"] is not None]
+
+    if not active:
+        return {"insight": None, "reason": "no_data"}
+
+    def fmt_hour(h: int) -> str:
+        return f"{'12' if h % 12 == 0 else h % 12}{'AM' if h < 12 else 'PM'}"
+
+    lines = []
+    for h in active:
+        parts = [f"{fmt_hour(h['hour'])}"]
+        if h["avg_rating"] is not None:
+            parts.append(f"focus {h['avg_rating']:.1f}/4")
+        if h["productivity_pct"] is not None:
+            parts.append(f"productivity {h['productivity_pct']}%")
+        if h["total_events"]:
+            parts.append(f"{h['total_events']} events")
+        lines.append(", ".join(parts))
+
+    prompt = (
+        "You are a productivity coach analyzing a user's digital habits data.\n\n"
+        f"Hourly data (last {days} days):\n" + "\n".join(lines) + "\n\n"
+        "Write a concise analysis (3-4 sentences) that:\n"
+        "1. Names the specific peak hours with exact numbers as proof\n"
+        "2. Identifies any low-energy windows and when they occur\n"
+        "3. Notes any correlation (or mismatch) between self-reported focus and actual productivity\n"
+        "4. Gives one concrete, actionable scheduling tip\n"
+        "Be specific. Use the actual hours and percentages from the data."
+    )
+
+    try:
+        import httpx, os
+        async with httpx.AsyncClient(timeout=30) as client:
+            res = await client.post(
+                f"{os.getenv('OLLAMA_URL')}/api/generate",
+                json={"model": "qwen3.5", "prompt": prompt, "stream": False, "think": False}
+            )
+            text_out = res.json()["response"].strip()
+            # Find the strongest peak hour for the summary badge
+            rated = [h for h in corr["hours"] if h["avg_rating"] is not None]
+            peak  = max(rated, key=lambda h: h["avg_rating"]) if rated else None
+            return {
+                "insight":      text_out,
+                "peak_hour":    peak["hour"] if peak else None,
+                "peak_rating":  peak["avg_rating"] if peak else None,
+                "hours_analyzed": len(active),
+            }
+    except Exception as e:
+        return {"insight": None, "reason": str(e)}
+
+
+@router.get("/peak-hours/history")
+def get_history(days: int = 7, db: Session = Depends(get_db), _=Depends(verify_token)):
+    """
+    Returns all ratings for the past N days as { date, hour, rating } rows.
+    Used by the dashboard's hour×day heatmap.
+    """
+    rows = db.execute(text("""
+        SELECT rated_date::text AS date, hour, rating
+        FROM peak_hour_ratings
+        WHERE rated_date >= CURRENT_DATE - :days * INTERVAL '1 day'
+        ORDER BY rated_date, hour
+    """), {"days": days}).fetchall()
+    return {"ratings": [{"date": r.date, "hour": r.hour, "rating": r.rating} for r in rows]}
+
+
 @router.get("/peak-hours/prompt")
 def get_prompt(db: Session = Depends(get_db), _=Depends(verify_token)):
     """

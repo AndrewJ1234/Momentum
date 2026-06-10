@@ -1,10 +1,6 @@
-// rating-inject.js — content script
-// Receives message from background.js to show rating popup as iframe overlay
+// rating-inject.js — injected on demand when notification is clicked; auto-shows overlay
 
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg.action !== 'show-rating') return;
-
-  // Don't inject twice
+(function showRating() {
   if (document.getElementById('momentum-rating-overlay')) return;
 
   const overlay = document.createElement('div');
@@ -58,4 +54,4 @@ chrome.runtime.onMessage.addListener((msg) => {
     frame.style.transform = 'scale(0.95) translateY(10px)';
     setTimeout(() => overlay.remove(), 200);
   }
-});
+}());

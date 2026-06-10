@@ -38,6 +38,16 @@ interface Domain {
   unproductive: number;
 }
 
+interface AppUsage {
+  app_name: string;
+  session_count: number;
+  total_seconds: number;
+  label: string;
+  total_score: number;
+  productive: number;
+  unproductive: number;
+}
+
 interface Goal {
   id: string;
   domain: string;
@@ -62,6 +72,15 @@ function formatLabel(str: unknown, period: Period) {
   if (period === 'daily') return d.toLocaleTimeString([], { hour: 'numeric', hour12: true });
   if (period === 'yearly') return d.toLocaleString('default', { month: 'short' });
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function formatSeconds(s: number): string {
+  if (s <= 0) return '—';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m`;
+  return `${Math.round(s)}s`;
 }
 
 const QUOTES = [
@@ -272,75 +291,67 @@ export default function Dashboard() {
   const [insightError, setInsightError] = useState<boolean>(false);
   const [insightLoading, setInsightLoading] = useState<boolean>(false);
   const [domains, setDomains]     = useState<Domain[]>([]);
+  const [apps, setApps]           = useState<AppUsage[]>([]);
   const [goals, setGoals]         = useState<Goal[]>([]);
   const [loading, setLoading]     = useState(true);
   const [activeNav, setActiveNav] = useState<'overview' | 'goals' | 'focus'>('overview');
   const mountedRef = useRef(false);
 
-  const cache = useRef<Partial<Record<Period, {
-    scores: ScoreEntry[];
-    insight: Insight | null;
-    insightError: boolean;
-    domains: Domain[];
-    fetchedAt: number;
-  }>>>({});
+  const dataCache = useRef<Partial<Record<Period, { scores: ScoreEntry[]; domains: Domain[]; apps: AppUsage[]; fetchedAt: number }>>>({});
+  const insightCache = useRef<Partial<Record<Period, { insight: Insight | null; insightError: boolean; fetchedAt: number }>>>({});
 
   useEffect(() => {
-    // On first mount, clear the daily cache so we always get fresh data on page load
     if (!mountedRef.current) {
       mountedRef.current = true;
-      delete cache.current['daily'];
+      delete dataCache.current['daily'];
+      delete insightCache.current['daily'];
     }
 
-    const cached = cache.current[period];
-    const ttl = period === 'daily' ? ONE_MIN : FIVE_MIN;
+    // ── Scores + domains (fast — DB only, unblocks the page loader) ──
+    const cached = dataCache.current[period];
+    const ttl    = period === 'daily' ? ONE_MIN : FIVE_MIN;
     if (cached && Date.now() - cached.fetchedAt < ttl) {
       setScores(cached.scores);
-      setInsight(cached.insight);
-      setInsightError(cached.insightError);
       setDomains(cached.domains);
+      setApps(cached.apps);
       setLoading(false);
-      return;
+    } else {
+      setLoading(true);
+      Promise.all([
+        fetch(`${API}/scores?period=${period}`, { headers: HEADERS }).then(r => r.json()),
+        fetch(`${API}/top-domains?period=${period}&limit=5`, { headers: HEADERS }).then(r => r.json()).catch(() => ({ domains: [] })),
+        fetch(`${API}/top-apps?period=${period}&limit=5`, { headers: HEADERS }).then(r => r.json()).catch(() => ({ apps: [] })),
+      ]).then(([scoresData, domainsData, appsData]) => {
+        const s = scoresData.data || [];
+        const d = domainsData.domains || [];
+        const a = appsData.apps || [];
+        dataCache.current[period] = { scores: s, domains: d, apps: a, fetchedAt: Date.now() };
+        setScores(s);
+        setDomains(d);
+        setApps(a);
+        setLoading(false);
+      }).catch(() => setLoading(false));
     }
 
-    setLoading(true);
-    setInsightLoading(true);
-    setInsightError(false);
-
-    Promise.all([
-      fetch(`${API}/scores?period=${period}`, { headers: HEADERS }).then(r => r.json()),
+    // ── Insights (slow — Ollama, loads independently) ──
+    const cachedInsight = insightCache.current[period];
+    if (cachedInsight && Date.now() - cachedInsight.fetchedAt < ttl) {
+      setInsight(cachedInsight.insight);
+      setInsightError(cachedInsight.insightError);
+      setInsightLoading(false);
+    } else {
+      setInsightLoading(true);
+      setInsightError(false);
       fetch(`${API}/insights?period=${period}`, { headers: HEADERS })
-        .then(r => {
-          if (!r.ok) throw new Error('insight failed');
-          return r.json();
-        })
-        .catch(() => null),
-      fetch(`${API}/top-domains?period=${period}&limit=5`, { headers: HEADERS })
-        .then(r => r.json())
-        .catch(() => ({ domains: [] })),
-    ]).then(([scoresData, insightData, domainsData]) => {
-      const s = scoresData.data || [];
-      const hasInsightError = insightData === null;
-
-      cache.current[period] = {
-        scores: s,
-        insight: insightData,
-        insightError: hasInsightError,
-        domains: domainsData.domains || [],
-        fetchedAt: Date.now(),
-      };
-
-      setScores(s);
-      setInsight(insightData);
-      setInsightError(hasInsightError);
-      setDomains(domainsData.domains || []);
-      setLoading(false);
-      setInsightLoading(false);
-    }).catch(() => {
-      setLoading(false);
-      setInsightLoading(false);
-      setInsightError(true);
-    });
+        .then(r => { if (!r.ok) throw new Error('failed'); return r.json(); })
+        .catch(() => null)
+        .then(insightData => {
+          insightCache.current[period] = { insight: insightData, insightError: insightData === null, fetchedAt: Date.now() };
+          setInsight(insightData);
+          setInsightError(insightData === null);
+          setInsightLoading(false);
+        });
+    }
   }, [period]);
 
   useEffect(() => {
@@ -495,25 +506,29 @@ export default function Dashboard() {
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: 3 }}>
-          {(['daily', 'weekly', 'monthly', 'yearly'] as Period[]).map(p => (
-            <button key={p} className="period-btn" onClick={() => setPeriod(p)} style={{
-              background: period === p ? 'rgba(255,255,255,0.12)' : 'transparent',
-              color: period === p ? '#f0f0f2' : 'rgba(255,255,255,0.35)',
-              textTransform: 'capitalize',
-            }}>{p}</button>
-          ))}
-        </div>
       </nav>
 
       <main style={{ maxWidth: 1100, margin: '0 auto', padding: '36px 32px 80px' }}>
 
-        {/* Title */}
-        <div className="fade-up" style={{ marginBottom: 32 }}>
-          <h1 style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.8px', margin: 0, color: '#f0f0f2' }}>
-            {PERIOD_LABELS[period]}
-          </h1>
-          <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: 14, margin: '4px 0 0' }}>{dateStr}</p>
+        {/* Title + period selector (Overview only) */}
+        <div className="fade-up" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 32 }}>
+          <div>
+            <h1 style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.8px', margin: 0, color: '#f0f0f2' }}>
+              {activeNav === 'overview' ? PERIOD_LABELS[period] : activeNav.charAt(0).toUpperCase() + activeNav.slice(1)}
+            </h1>
+            <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: 14, margin: '4px 0 0' }}>{dateStr}</p>
+          </div>
+          {activeNav === 'overview' && (
+            <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: 3 }}>
+              {(['daily', 'weekly', 'monthly', 'yearly'] as Period[]).map(p => (
+                <button key={p} className="period-btn" onClick={() => setPeriod(p)} style={{
+                  background: period === p ? 'rgba(255,255,255,0.12)' : 'transparent',
+                  color: period === p ? '#f0f0f2' : 'rgba(255,255,255,0.35)',
+                  textTransform: 'capitalize',
+                }}>{p}</button>
+              ))}
+            </div>
+          )}
         </div>
 
         {activeNav === 'overview' && (
@@ -693,7 +708,7 @@ export default function Dashboard() {
             </div>
 
             {/* Bottom row */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
 
               {/* Most visited */}
               <div className="card fade-up" style={{ padding: '24px' }}>
@@ -733,6 +748,54 @@ export default function Dashboard() {
                             color: d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.3)',
                             letterSpacing: '0.02em',
                           }}>{d.label}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Desktop Apps */}
+              <div className="card fade-up" style={{ padding: '24px' }}>
+                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', marginBottom: 3 }}>Desktop Apps</div>
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>
+                  Top 5 apps {PERIOD_LABELS[period].toLowerCase()}
+                </div>
+                {loading ? null : apps.length === 0 ? (
+                  <div style={{ color: 'rgba(255,255,255,0.15)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
+                    <div style={{ fontSize: 24, marginBottom: 8 }}>🖥</div>
+                    No app data yet — run the macOS tracker
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {apps.map((a, i) => {
+                      const maxSec = apps[0]?.total_seconds || 1;
+                      const pct = Math.round((a.total_seconds / maxSec) * 100);
+                      const color = a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.25)';
+                      return (
+                        <div key={a.app_name} className="domain-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 6px' }}>
+                          <div style={{
+                            width: 22, height: 22, borderRadius: 6,
+                            background: 'rgba(255,255,255,0.05)',
+                            border: '1px solid rgba(255,255,255,0.07)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.3)', flexShrink: 0,
+                          }}>{i + 1}</div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 13, fontWeight: 500, color: '#f0f0f2', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {a.app_name}
+                            </div>
+                            <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
+                              <div style={{ height: '100%', borderRadius: 999, width: `${pct}%`, background: color, transition: 'width 0.6s ease' }} />
+                            </div>
+                          </div>
+                          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }}>{formatSeconds(a.total_seconds)}</div>
+                          <div style={{
+                            fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 5,
+                            background: a.label === 'productive' ? 'rgba(52,211,153,0.1)' : a.label === 'unproductive' ? 'rgba(248,113,113,0.1)' : 'rgba(255,255,255,0.05)',
+                            color: a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.3)',
+                            letterSpacing: '0.02em',
+                          }}>{a.label}</div>
                         </div>
                       );
                     })}

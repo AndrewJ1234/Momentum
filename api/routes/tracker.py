@@ -87,6 +87,7 @@ async def ingest_tracker(payload: TrackerPayload, db: Session = Depends(get_db),
         db.add(Event(
             app_name=event.app_name,
             title=event.window_title,
+            duration_seconds=event.duration,
             timestamp=datetime.fromisoformat(event.timestamp),
             source="tracker",
             label=label,
