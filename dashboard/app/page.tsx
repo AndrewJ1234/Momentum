@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import {
   ComposedChart, AreaChart, Area, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   ReferenceLine,
@@ -79,6 +79,13 @@ function formatLabel(str: unknown, period: Period) {
   if (period === 'daily') return d.toLocaleTimeString([], { hour: 'numeric', hour12: true });
   if (period === 'yearly') return d.toLocaleString('default', { month: 'short' });
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function formatTimeAgo(d: Date): string {
+  const s = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (s < 10) return 'just now';
+  if (s < 60) return `${s}s ago`;
+  return `${Math.floor(s / 60)}m ago`;
 }
 
 function formatSeconds(s: number): string {
@@ -232,6 +239,32 @@ function InsightUnavailable({ reason }: { reason: 'offline' | 'no-data' | 'loadi
   );
 }
 
+const INSIGHT_SECTIONS = [
+  { key: 'working', icon: '✅', label: "What's Working", accent: '#34d399', bg: 'rgba(52,211,153,0.06)',  border: 'rgba(52,211,153,0.15)' },
+  { key: 'habit',   icon: '⚠️', label: 'Habit to Break', accent: '#f59e0b', bg: 'rgba(245,158,11,0.06)',  border: 'rgba(245,158,11,0.18)' },
+  { key: 'tip',     icon: '💡', label: "Today's Tip",    accent: '#818cf8', bg: 'rgba(99,102,241,0.07)',  border: 'rgba(99,102,241,0.2)'  },
+] as const;
+
+function InsightCards({ data }: { data: StructuredInsight }) {
+  const filled = INSIGHT_SECTIONS.filter(s => !!data[s.key as keyof StructuredInsight]);
+  if (filled.length === 0) return <InsightUnavailable reason="no-data" />;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {filled.map(s => (
+        <div key={s.key} style={{ background: s.bg, border: `1px solid ${s.border}`, borderRadius: 10, padding: '12px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+            <span style={{ fontSize: 13 }}>{s.icon}</span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: s.accent, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{s.label}</span>
+          </div>
+          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', lineHeight: 1.65, margin: 0, letterSpacing: '-0.1px' }}>
+            {data[s.key as keyof StructuredInsight] as string}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const ScoreTooltip = ({ active, payload, label, period }: any) => {
   if (!active || !payload?.length) return null;
   const prod   = payload.find((p: any) => p.dataKey === 'productive');
@@ -297,16 +330,44 @@ export default function Dashboard() {
   const [insight, setInsight]     = useState<Insight | null>(null);
   const [insightError, setInsightError] = useState<boolean>(false);
   const [insightLoading, setInsightLoading] = useState<boolean>(false);
-  const [domains, setDomains]     = useState<Domain[]>([]);
-  const [apps, setApps]           = useState<AppUsage[]>([]);
-  const [goals, setGoals]         = useState<Goal[]>([]);
-  const [loading, setLoading]     = useState(true);
-  const [activeNav, setActiveNav] = useState<'overview' | 'goals' | 'focus'>('overview');
+  const [domains, setDomains]       = useState<Domain[]>([]);
+  const [apps, setApps]             = useState<AppUsage[]>([]);
+  const [goals, setGoals]           = useState<Goal[]>([]);
+  const [loading, setLoading]       = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [activeNav, setActiveNav]   = useState<'overview' | 'goals' | 'focus'>('overview');
   const mountedRef = useRef(false);
 
-  const dataCache = useRef<Partial<Record<Period, { scores: ScoreEntry[]; domains: Domain[]; apps: AppUsage[]; fetchedAt: number }>>>({});
+  const dataCache    = useRef<Partial<Record<Period, { scores: ScoreEntry[]; domains: Domain[]; apps: AppUsage[]; fetchedAt: number }>>>({});
   const insightCache = useRef<Partial<Record<Period, { insight: Insight | null; insightError: boolean; fetchedAt: number }>>>({});
 
+  // Fetches scores + domains + apps for a given period.
+  // silent=true → background refresh (no full-page loader, just a small indicator).
+  const fetchPeriodData = useCallback((p: Period, silent: boolean) => {
+    if (!silent) setLoading(true);
+    Promise.all([
+      fetch(`${API}/scores?period=${p}`, { headers: HEADERS }).then(r => r.json()),
+      fetch(`${API}/top-domains?period=${p}&limit=5`, { headers: HEADERS }).then(r => r.json()).catch(() => ({ domains: [] })),
+      fetch(`${API}/top-apps?period=${p}&limit=5`, { headers: HEADERS }).then(r => r.json()).catch(() => ({ apps: [] })),
+    ]).then(([scoresData, domainsData, appsData]) => {
+      const s = scoresData.data || [];
+      const d = domainsData.domains || [];
+      const a = appsData.apps || [];
+      dataCache.current[p] = { scores: s, domains: d, apps: a, fetchedAt: Date.now() };
+      setScores(s);
+      setDomains(d);
+      setApps(a);
+      setLastUpdated(new Date());
+      setRefreshing(false);
+      setLoading(false);
+    }).catch(() => {
+      setRefreshing(false);
+      setLoading(false);
+    });
+  }, []);
+
+  // Period change — use cache when warm, full loader when cold.
   useEffect(() => {
     if (!mountedRef.current) {
       mountedRef.current = true;
@@ -314,7 +375,6 @@ export default function Dashboard() {
       delete insightCache.current['daily'];
     }
 
-    // ── Scores + domains (fast — DB only, unblocks the page loader) ──
     const cached = dataCache.current[period];
     const ttl    = period === 'daily' ? ONE_MIN : FIVE_MIN;
     if (cached && Date.now() - cached.fetchedAt < ttl) {
@@ -323,21 +383,7 @@ export default function Dashboard() {
       setApps(cached.apps);
       setLoading(false);
     } else {
-      setLoading(true);
-      Promise.all([
-        fetch(`${API}/scores?period=${period}`, { headers: HEADERS }).then(r => r.json()),
-        fetch(`${API}/top-domains?period=${period}&limit=5`, { headers: HEADERS }).then(r => r.json()).catch(() => ({ domains: [] })),
-        fetch(`${API}/top-apps?period=${period}&limit=5`, { headers: HEADERS }).then(r => r.json()).catch(() => ({ apps: [] })),
-      ]).then(([scoresData, domainsData, appsData]) => {
-        const s = scoresData.data || [];
-        const d = domainsData.domains || [];
-        const a = appsData.apps || [];
-        dataCache.current[period] = { scores: s, domains: d, apps: a, fetchedAt: Date.now() };
-        setScores(s);
-        setDomains(d);
-        setApps(a);
-        setLoading(false);
-      }).catch(() => setLoading(false));
+      fetchPeriodData(period, false);
     }
 
     // ── Insights (slow — Ollama, loads independently) ──
@@ -359,7 +405,18 @@ export default function Dashboard() {
           setInsightLoading(false);
         });
     }
-  }, [period]);
+  }, [period, fetchPeriodData]);
+
+  // Auto-refresh — silently re-fetches daily data every 60s.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (period !== 'daily') return;
+      delete dataCache.current['daily'];
+      setRefreshing(true);
+      fetchPeriodData('daily', true);
+    }, ONE_MIN);
+    return () => clearInterval(id);
+  }, [period, fetchPeriodData]);
 
   useEffect(() => {
     fetch(`${API}/goals`, { headers: HEADERS })
@@ -520,9 +577,24 @@ export default function Dashboard() {
         {/* Title + period selector (Overview only) */}
         <div className="fade-up" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 32 }}>
           <div>
-            <h1 style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.8px', margin: 0, color: '#f0f0f2' }}>
-              {activeNav === 'overview' ? PERIOD_LABELS[period] : activeNav.charAt(0).toUpperCase() + activeNav.slice(1)}
-            </h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <h1 style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.8px', margin: 0, color: '#f0f0f2' }}>
+                {activeNav === 'overview' ? PERIOD_LABELS[period] : activeNav.charAt(0).toUpperCase() + activeNav.slice(1)}
+              </h1>
+              {activeNav === 'overview' && period === 'daily' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                  <div style={{
+                    width: 6, height: 6, borderRadius: '50%',
+                    background: refreshing ? '#f59e0b' : '#34d399',
+                    boxShadow: refreshing ? '0 0 6px #f59e0b' : '0 0 6px #34d399',
+                    transition: 'all 0.4s ease',
+                  }} />
+                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', fontWeight: 500 }}>
+                    {refreshing ? 'Refreshing…' : lastUpdated ? `Updated ${formatTimeAgo(lastUpdated)}` : 'Live'}
+                  </span>
+                </div>
+              )}
+            </div>
             <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: 14, margin: '4px 0 0' }}>{dateStr}</p>
           </div>
           {activeNav === 'overview' && (
@@ -841,57 +913,29 @@ export default function Dashboard() {
                 ) : insightError ? (
                   <InsightUnavailable reason="offline" />
                 ) : insight ? (
-                  (() => {
-                    const si = typeof insight.insight === 'object' ? insight.insight as any : null;
-                    const sections = si ? [
-                      { key: 'working', icon: '✅', label: "What's Working", text: si.working, accent: '#34d399', bg: 'rgba(52,211,153,0.06)', border: 'rgba(52,211,153,0.15)' },
-                      { key: 'habit',   icon: '⚠️', label: 'Habit to Break', text: si.habit,   accent: '#f59e0b', bg: 'rgba(245,158,11,0.06)',  border: 'rgba(245,158,11,0.18)'  },
-                      { key: 'tip',     icon: '💡', label: "Today's Tip",    text: si.tip,     accent: '#818cf8', bg: 'rgba(99,102,241,0.07)',  border: 'rgba(99,102,241,0.2)'  },
-                    ].filter(s => s.text) : null;
-                    return (
-                      <>
-                        {sections ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            {sections.map(s => (
-                              <div key={s.key} style={{
-                                background: s.bg,
-                                border: `1px solid ${s.border}`,
-                                borderRadius: 10,
-                                padding: '12px 14px',
-                              }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                                  <span style={{ fontSize: 13 }}>{s.icon}</span>
-                                  <span style={{ fontSize: 11, fontWeight: 600, color: s.accent, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{s.label}</span>
-                                </div>
-                                <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', lineHeight: 1.65, margin: 0, letterSpacing: '-0.1px' }}>
-                                  {s.text}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, marginBottom: 16, letterSpacing: '-0.1px' }}>
-                            {typeof insight.insight === 'string' ? insight.insight : '—'}
-                          </p>
-                        )}
-                        <div style={{ display: 'flex', gap: 8, marginTop: 14, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                          {[
-                            { label: 'Events',     val: insight.stats.total_events },
-                            { label: 'Score',      val: insight.stats.total_score > 0 ? `+${insight.stats.total_score}` : insight.stats.total_score },
-                            { label: 'Productive', val: insight.stats.productive },
-                          ].map(s => (
-                            <div key={s.label} style={{
-                              flex: 1, background: 'rgba(255,255,255,0.04)', borderRadius: 10,
-                              padding: '10px 12px', border: '1px solid rgba(255,255,255,0.06)',
-                            }}>
-                              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{s.label}</div>
-                              <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.5px', color: '#f0f0f2' }}>{s.val}</div>
-                            </div>
-                          ))}
+                  <>
+                    {insight.insight !== null && typeof insight.insight === 'object'
+                      ? <InsightCards data={insight.insight as StructuredInsight} />
+                      : <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, marginBottom: 16, letterSpacing: '-0.1px' }}>
+                          {typeof insight.insight === 'string' ? insight.insight : '—'}
+                        </p>
+                    }
+                    <div style={{ display: 'flex', gap: 8, marginTop: 14, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                      {[
+                        { label: 'Events',     val: insight.stats.total_events },
+                        { label: 'Score',      val: insight.stats.total_score > 0 ? `+${insight.stats.total_score}` : insight.stats.total_score },
+                        { label: 'Productive', val: insight.stats.productive },
+                      ].map(s => (
+                        <div key={s.label} style={{
+                          flex: 1, background: 'rgba(255,255,255,0.04)', borderRadius: 10,
+                          padding: '10px 12px', border: '1px solid rgba(255,255,255,0.06)',
+                        }}>
+                          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{s.label}</div>
+                          <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.5px', color: '#f0f0f2' }}>{s.val}</div>
                         </div>
-                      </>
-                    );
-                  })()
+                      ))}
+                    </div>
+                  </>
                 ) : (
                   <InsightUnavailable reason="no-data" />
                 )}
