@@ -117,22 +117,31 @@ async def get_insights(
         WHERE timestamp >= now() - interval '{interval}'
     """)).fetchone()
 
+    # Combine URLs (browser) and app names (tracker) into a single ranked list
     top_productive = db.execute(text(f"""
-        SELECT url FROM events
+        SELECT COALESCE(
+            regexp_replace(url, '^https?://(www\\.)?', ''),
+            app_name
+        ) AS item
+        FROM events
         WHERE score = 1
         AND timestamp >= now() - interval '{interval}'
-        AND url IS NOT NULL
-        GROUP BY url
+        AND (url IS NOT NULL OR app_name IS NOT NULL)
+        GROUP BY item
         ORDER BY COUNT(*) DESC
         LIMIT 3
     """)).fetchall()
 
     top_unproductive = db.execute(text(f"""
-        SELECT url FROM events
+        SELECT COALESCE(
+            regexp_replace(url, '^https?://(www\\.)?', ''),
+            app_name
+        ) AS item
+        FROM events
         WHERE score = -1
         AND timestamp >= now() - interval '{interval}'
-        AND url IS NOT NULL
-        GROUP BY url
+        AND (url IS NOT NULL OR app_name IS NOT NULL)
+        GROUP BY item
         ORDER BY COUNT(*) DESC
         LIMIT 3
     """)).fetchall()
@@ -144,8 +153,8 @@ async def get_insights(
         "unproductive": stats.unproductive,
         "neutral": stats.neutral,
         "total_score": stats.total_score,
-        "top_productive": [row.url for row in top_productive],
-        "top_unproductive": [row.url for row in top_unproductive],
+        "top_productive": [row.item for row in top_productive],
+        "top_unproductive": [row.item for row in top_unproductive],
     }
 
     insight = await generate_insight(stats_dict)
