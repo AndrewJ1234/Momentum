@@ -436,6 +436,15 @@ export default function Dashboard() {
 
   useEffect(() => { fetchGoals(); }, [fetchGoals]);
 
+  // Re-fetch goals immediately on tab switch and every 30s while Goals tab is active.
+  // This keeps usage percentages and breach status current without a full page reload.
+  useEffect(() => {
+    if (activeNav !== 'goals') return;
+    fetchGoals();
+    const id = setInterval(fetchGoals, 30_000);
+    return () => clearInterval(id);
+  }, [activeNav, fetchGoals]);
+
   async function createGoal() {
     if (!addForm.domain.trim()) { setGoalError('Domain is required'); return; }
     if (addForm.limit_minutes < 1) { setGoalError('Limit must be at least 1 minute'); return; }
