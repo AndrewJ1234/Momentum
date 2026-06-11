@@ -274,7 +274,7 @@ def get_prompt(db: Session = Depends(get_db), _=Depends(verify_token)):
     if not settings.prompting_enabled:
         return {"should_prompt": False, "reason": "prompting disabled"}
 
-    current_hour = datetime.utcnow().hour
+    current_hour = datetime.now().hour
     already_rated = db.execute(text("""
         SELECT 1 FROM peak_hour_ratings
         WHERE hour = :hour AND rated_date = :today
