@@ -19,7 +19,7 @@
   `;
 
   const frame = document.createElement('iframe');
-  frame.src = chrome.runtime.getURL('rating.html');
+  frame.src = window.__momentumRatingUrl || '';
   frame.style.cssText = `
     width: 420px;
     height: 340px;

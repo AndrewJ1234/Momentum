@@ -99,6 +99,16 @@ chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
 async function checkPeakHourPrompt() {
   const token = await getToken();
   if (!token) return;
+
+  const currentHour = new Date().getHours();
+
+  // Only prompt during waking hours (7am–11pm)
+  if (currentHour < 7 || currentHour >= 23) return;
+
+  // Don't show the overlay more than once per hour, even if the user hasn't rated yet
+  const { lastPromptedHour } = await chrome.storage.session.get('lastPromptedHour');
+  if (lastPromptedHour === currentHour) return;
+
   try {
     const res = await fetch(`${API_URL}/peak-hours/prompt`, {
       headers: { 'Authorization': `Bearer ${token}` }
@@ -107,6 +117,8 @@ async function checkPeakHourPrompt() {
     const data = await res.json();
     if (!data.should_prompt) return;
 
+    // Mark this hour as prompted before showing — prevents re-trigger if overlay fails
+    await chrome.storage.session.set({ lastPromptedHour: currentHour });
     chrome.storage.local.set({ pendingPeakHour: data.hour });
     showRatingOverlay();
   } catch (err) {
@@ -134,10 +146,19 @@ async function showRatingOverlay() {
   const ratingUrl = chrome.runtime.getURL('rating.html');
   chrome.tabs.sendMessage(target.id, { action: 'show-rating', ratingUrl })
     .catch(() => {
+      // Pass the URL in as a global first — rating-inject.js can't call
+      // chrome.runtime.getURL() itself because the page context may be stale
+      // (e.g. extension reloaded while tab was open).
       chrome.scripting.executeScript({
         target: { tabId: target.id },
-        files: ['rating-inject.js'],
-      });
+        func: (url) => { window.__momentumRatingUrl = url; },
+        args: [ratingUrl],
+      }).then(() => {
+        chrome.scripting.executeScript({
+          target: { tabId: target.id },
+          files: ['rating-inject.js'],
+        });
+      }).catch(() => {});
     });
 }
 
@@ -223,11 +244,15 @@ async function flushToAPI() {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+function setupAlarms() {
   chrome.alarms.create(FLUSH_ALARM,      { periodInMinutes: FLUSH_INTERVAL_MINUTES });
   chrome.alarms.create(GOAL_CHECK_ALARM, { periodInMinutes: GOAL_CHECK_INTERVAL_MINUTES });
-  chrome.alarms.create(PEAK_HOUR_ALARM,  { periodInMinutes: 1 }); // TODO: set to 60 before shipping
+  chrome.alarms.create(PEAK_HOUR_ALARM,  { periodInMinutes: 60 });
   chrome.alarms.create(HEARTBEAT_ALARM,  { periodInMinutes: HEARTBEAT_INTERVAL });
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  setupAlarms();
 
   // Dev token — replace before shipping
   chrome.storage.local.set({ momentum_token: 'dev-token-123' });
@@ -236,6 +261,12 @@ chrome.runtime.onInstalled.addListener(() => {
 
   refreshGoalStatus();
   checkPeakHourPrompt();
+});
+
+// Alarms don't persist across browser restarts — recreate them on startup
+chrome.runtime.onStartup.addListener(() => {
+  setupAlarms();
+  refreshGoalStatus();
 });
 
 chrome.alarms.onAlarm.addListener(alarm => {
