@@ -16,6 +16,7 @@ class TabEvent(BaseModel):
     title: Optional[str] = None
     timestamp: str
     page_context: Optional[str] = None
+    duration_seconds: Optional[float] = None
 
 class BatchPayload(BaseModel):
     events: list[TabEvent]
@@ -57,7 +58,8 @@ async def ingest_batch(payload: BatchPayload, db: Session = Depends(get_db), _=D
             timestamp=datetime.fromisoformat(event.timestamp),
             source="extension",
             label=label,
-            score=score
+            score=score,
+            duration_seconds=event.duration_seconds,
         ))
 
         saved += 1

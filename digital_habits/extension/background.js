@@ -225,6 +225,18 @@ async function flushToAPI() {
     return;
   }
 
+  // Compute duration_seconds for each event.
+  // Duration = time until next event's timestamp. Last event uses now, capped at 5 min.
+  const now = Date.now();
+  const events = browsingData.map((event, i) => {
+    const start = new Date(event.timestamp).getTime();
+    const end = i + 1 < browsingData.length
+      ? new Date(browsingData[i + 1].timestamp).getTime()
+      : Math.min(now, start + 5 * 60 * 1000); // last event: cap at 5 min
+    const duration_seconds = Math.min(Math.max(0, (end - start) / 1000), 1800);
+    return { ...event, duration_seconds };
+  });
+
   try {
     const response = await fetch(`${API_URL}/sessions/batch`, {
       method: 'POST',
@@ -232,13 +244,13 @@ async function flushToAPI() {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`,
       },
-      body: JSON.stringify({ events: browsingData }),
+      body: JSON.stringify({ events }),
     });
 
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 
     await chrome.storage.local.set({ browsingData: [] });
-    console.log(`[Momentum] Flushed ${browsingData.length} events.`);
+    console.log(`[Momentum] Flushed ${events.length} events.`);
   } catch (err) {
     console.error('[Momentum] Flush failed, will retry next cycle:', err.message);
   }
