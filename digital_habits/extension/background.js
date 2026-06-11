@@ -52,6 +52,78 @@ function isSensitive(url) {
 
 let blockedDomains = new Set();
 
+// Convert a domain string to a stable positive integer for use as a declarativeNetRequest
+// rule ID. IDs must be unique; collision risk across a handful of goals is negligible.
+function stableId(domain) {
+  let h = 0;
+  for (let i = 0; i < domain.length; i++) {
+    h = Math.imul(31, h) + domain.charCodeAt(i) | 0;
+  }
+  return (Math.abs(h) % 900000) + 1; // 1–900000
+}
+
+// Sync declarativeNetRequest dynamic rules with the current blockedDomains set.
+// Domains with an active 5-min override are excluded so they remain accessible.
+// declarativeNetRequest rules survive service-worker restarts, fixing the race
+// where Chrome suspends the SW and blockedDomains (in-memory Set) resets to empty.
+async function updateBlockingRules() {
+  const domains = [...blockedDomains];
+
+  // Check for active overrides in session storage
+  const overrideKeys = domains.map(d => `override_${d}`);
+  const overrides = overrideKeys.length > 0
+    ? await chrome.storage.session.get(overrideKeys)
+    : {};
+  const now = Date.now();
+  const toBlock = domains.filter(d => {
+    const exp = overrides[`override_${d}`];
+    return !(exp && now < exp); // include domain if no active override
+  });
+
+  // Atomically replace all existing dynamic rules
+  const existing = await chrome.declarativeNetRequest.getDynamicRules();
+  const removeRuleIds = existing.map(r => r.id);
+  const addRules = toBlock.map(domain => ({
+    id: stableId(domain),
+    priority: 1,
+    action: {
+      type: 'redirect',
+      redirect: {
+        url: chrome.runtime.getURL(`blocked.html?domain=${encodeURIComponent(domain)}`),
+      },
+    },
+    condition: {
+      urlFilter: `||${domain}`,  // matches domain and all subdomains
+      resourceTypes: ['main_frame'],
+    },
+  }));
+
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
+  console.log('[Momentum] DNR rules updated. Blocking:', toBlock);
+}
+
+// After the block list changes, redirect any already-open tabs that are on a blocked
+// domain (handles the case where the limit is hit while the user is already on the site).
+async function redirectBlockedTabs() {
+  if (blockedDomains.size === 0) return;
+  const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
+
+  const overrideKeys = [...blockedDomains].map(d => `override_${d}`);
+  const overrides = await chrome.storage.session.get(overrideKeys);
+  const now = Date.now();
+
+  for (const tab of tabs) {
+    if (!tab.url || !tab.id) continue;
+    if (!isDomainBlocked(tab.url)) continue;
+    const domain = extractDomain(tab.url);
+    const exp = overrides[`override_${domain}`];
+    if (exp && now < exp) continue; // override still active — leave the tab alone
+    chrome.tabs.update(tab.id, {
+      url: chrome.runtime.getURL(`blocked.html?domain=${encodeURIComponent(domain)}`),
+    });
+  }
+}
+
 async function refreshGoalStatus() {
   const token = await getToken();
   if (!token) return;
@@ -65,6 +137,9 @@ async function refreshGoalStatus() {
     if (blockedDomains.size > 0) {
       console.log('[Momentum] Blocked domains:', [...blockedDomains]);
     }
+    // Sync persistent DNR rules and redirect any open tabs immediately
+    await updateBlockingRules();
+    await redirectBlockedTabs();
   } catch (err) {
     console.warn('[Momentum] Goal status check failed:', err.message);
   }
@@ -79,7 +154,8 @@ function isDomainBlocked(url) {
   return false;
 }
 
-// Intercept navigations to blocked domains and redirect to blocked.html
+// Intercept navigations to blocked domains and redirect to blocked.html.
+// This acts as a belt-and-suspenders fallback; declarativeNetRequest is the primary blocker.
 chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
   if (details.frameId !== 0) return; // main frame only
 
@@ -256,11 +332,24 @@ async function flushToAPI() {
   }
 }
 
+// Schedule the peak-hour alarm to fire at a random minute within the next clock hour.
+// Called at startup and after every firing so each hour gets a fresh random offset.
+function scheduleNextPeakHourAlarm() {
+  const now = new Date();
+  const minutesUntilNextHour = 60 - now.getMinutes();
+  // Fire somewhere between 5 and 55 minutes into the next clock hour
+  const randomOffset = 5 + Math.floor(Math.random() * 50);
+  const delayInMinutes = minutesUntilNextHour + randomOffset;
+  chrome.alarms.clear(PEAK_HOUR_ALARM, () => {
+    chrome.alarms.create(PEAK_HOUR_ALARM, { delayInMinutes });
+  });
+}
+
 function setupAlarms() {
   chrome.alarms.create(FLUSH_ALARM,      { periodInMinutes: FLUSH_INTERVAL_MINUTES });
   chrome.alarms.create(GOAL_CHECK_ALARM, { periodInMinutes: GOAL_CHECK_INTERVAL_MINUTES });
-  chrome.alarms.create(PEAK_HOUR_ALARM,  { periodInMinutes: 60 });
   chrome.alarms.create(HEARTBEAT_ALARM,  { periodInMinutes: HEARTBEAT_INTERVAL });
+  scheduleNextPeakHourAlarm();
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -284,11 +373,25 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === FLUSH_ALARM)      flushToAPI();
   if (alarm.name === GOAL_CHECK_ALARM) refreshGoalStatus();
-  if (alarm.name === PEAK_HOUR_ALARM)  checkPeakHourPrompt();
   if (alarm.name === HEARTBEAT_ALARM)  handleHeartbeat();
+  if (alarm.name === PEAK_HOUR_ALARM) {
+    checkPeakHourPrompt();
+    scheduleNextPeakHourAlarm(); // pick a new random time in the next hour
+  }
 });
 
-chrome.runtime.onMessage.addListener((msg) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === 'test-show-rating') showRatingOverlay();
   if (msg.action === 'test-flush')       flushToAPI();
+  if (msg.action === 'set-override') {
+    // blocked.html requests a 5-min override: set session storage then remove the DNR rule
+    const { domain } = msg;
+    const key = `override_${domain}`;
+    (async () => {
+      await chrome.storage.session.set({ [key]: Date.now() + 5 * 60 * 1000 });
+      await updateBlockingRules(); // re-evaluates — excluded domain won't get a rule
+      sendResponse({ ok: true });
+    })();
+    return true; // keep channel open for async sendResponse
+  }
 });

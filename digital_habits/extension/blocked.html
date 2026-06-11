@@ -99,10 +99,12 @@
     });
 
     function override() {
-      // Allow for 5 minutes before blocking again
-      const key = `override_${domain}`;
-      chrome.storage.session.set({ [key]: Date.now() + 5 * 60 * 1000 });
-      history.back();
+      // Tell the background to remove the DNR rule for this domain for 5 minutes,
+      // then navigate there. We wait for the response so the rule is gone before
+      // Chrome evaluates the new navigation request.
+      chrome.runtime.sendMessage({ action: 'set-override', domain }, () => {
+        window.location.href = `https://${domain}`;
+      });
     }
   </script>
 </body>

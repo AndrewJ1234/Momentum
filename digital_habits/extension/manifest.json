@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Digital Habits Tracker",
   "version": "1.0",
-  "permissions": ["tabs", "storage", "activeTab", "scripting", "alarms", "webNavigation", "idle"],
+  "permissions": ["tabs", "storage", "activeTab", "scripting", "alarms", "webNavigation", "idle", "declarativeNetRequest"],
   "background": {
     "service_worker": "background.js"
   },
