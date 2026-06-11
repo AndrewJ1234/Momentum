@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls /Users/ganggang/claude/claude-code-best-practice/claude-code-best-practice-main/best-practice/*.md)",
+      "Bash(timeout 8 /Users/ganggang/coding_projects/momentum/.venv/bin/python tracker/main.py)",
+      "Bash(timeout 10 /Users/ganggang/coding_projects/momentum/.venv/bin/python -m tracker.main)",
+      "Bash(/Users/ganggang/coding_projects/momentum/.venv/bin/pip list)",
+      "Bash(timeout 12 /Users/ganggang/coding_projects/momentum/.venv/bin/python -m tracker.main)"
+    ]
+  }
+}
