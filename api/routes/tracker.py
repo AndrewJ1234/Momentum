@@ -21,32 +21,64 @@ class TrackerPayload(BaseModel):
     events: list[AppEvent]
 
 PRODUCTIVE_APPS = {
-    "code", "xcode", "terminal", "iterm2", "warp", "ghostty",
-    "pycharm", "webstorm", "intellij idea", "android studio", "goland", "rubymine",
-    "figma", "sketch", "affinity designer", "affinity photo", "adobe photoshop",
-    "adobe illustrator", "adobe premiere pro", "adobe after effects", "davinci resolve",
-    "notion", "linear", "slack", "zoom", "discord", "cursor", "windsurf",
-    "sublime text", "vim", "neovim", "emacs", "bbedit", "nova",
+    # Editors & IDEs
+    "code", "xcode", "cursor", "windsurf", "zed",
+    "pycharm", "webstorm", "intellij idea", "android studio", "goland", "rubymine", "clion", "rider",
+    "sublime text", "vim", "neovim", "emacs", "bbedit", "nova", "textmate",
+    # Terminals
+    "terminal", "iterm2", "warp", "ghostty", "alacritty", "kitty", "hyper",
+    # Design
+    "figma", "sketch", "affinity designer", "affinity photo", "affinity publisher",
+    "adobe photoshop", "adobe illustrator", "adobe premiere pro", "adobe after effects",
+    "adobe xd", "davinci resolve", "final cut pro", "logic pro",
+    # Databases & API tools
     "sequel pro", "tableplus", "postico", "datagrip", "db browser for sqlite",
-    "docker desktop", "proxyman", "charles", "postman", "insomnia",
+    "postman", "insomnia", "proxyman", "charles", "paw",
+    # Dev tools
+    "docker desktop", "simulator", "instruments", "reveal",
+    "fork", "sourcetree", "tower", "github desktop",
+    # Writing & notes (knowledge work)
+    "obsidian", "notion", "bear", "craft", "ulysses", "ia writer", "typora", "markdown editor",
+    "day one", "drafts",
+    # Task & project management
+    "linear", "things", "omnifocus", "todoist", "ticktick", "asana",
+    # Communication (work)
+    "slack", "zoom", "microsoft teams", "discord", "loom",
+    # Office
     "microsoft word", "microsoft excel", "microsoft powerpoint",
-    "pages", "numbers", "keynote",
-    "instruments", "simulator", "reveal",
+    "pages", "numbers", "keynote", "google docs", "google sheets", "google slides",
+    # AI assistants (work tools)
+    "claude", "chatgpt", "cursor ai",
 }
 
 UNPRODUCTIVE_APPS = {
-    "spotify", "apple music", "vlc", "quicktime player",
-    "netflix", "youtube music",
-    "messages", "facetime",
-    "chess", "steam", "epic games", "battle.net",
+    # Music / media players (passive consumption)
+    "spotify", "apple music", "youtube music", "tidal", "deezer",
+    "vlc", "quicktime player", "infuse", "plex", "jellyfin",
+    # Social & messaging (personal)
+    "messages", "facetime", "snapchat", "instagram", "tiktok", "twitter",
+    "reddit", "facebook",
+    # Games
+    "chess", "steam", "epic games", "battle.net", "gog galaxy", "itch.io",
+    "minecraft", "roblox",
 }
 
 NEUTRAL_APPS = {
-    "finder", "mail", "calendar", "notes",
-    "system preferences", "system settings",
-    "activity monitor", "disk utility", "console",
-    "preview", "photos", "podcasts",
-    "contacts", "reminders", "app store",
+    # macOS system
+    "finder", "system preferences", "system settings",
+    "activity monitor", "disk utility", "console", "keychain access",
+    "app store", "migration assistant", "boot camp assistant",
+    # Comms (personal, not games/social)
+    "mail", "calendar", "contacts", "reminders", "notes",
+    # Media (passive but not games)
+    "preview", "photos", "podcasts", "apple tv", "music",
+    # Utilities
+    "1password", "bitwarden", "lastpass",
+    "alfred", "raycast", "bartender", "cleanmymac",
+    "rectangle", "magnet", "moom",
+    "istatmenus", "stats", "usage",
+    "dropbox", "google drive", "onedrive",
+    "zoom", "loom",
 }
 
 BROWSER_APPS = {
