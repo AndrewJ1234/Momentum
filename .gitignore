@@ -19,3 +19,4 @@ coverage/
 htmlcov/
 venv/
 env/
+.claude/settings.local.json
