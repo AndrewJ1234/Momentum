@@ -340,6 +340,12 @@ export default function Dashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [activeNav, setActiveNav]   = useState<'overview' | 'goals' | 'focus'>('overview');
+  const [showAddGoal, setShowAddGoal] = useState(false);
+  const [addForm, setAddForm]         = useState({ domain: '', label: '', limit_minutes: 60 });
+  const [goalSaving, setGoalSaving]   = useState(false);
+  const [goalError, setGoalError]     = useState<string | null>(null);
+  const [editingGoal, setEditingGoal] = useState<string | null>(null);
+  const [editLimit, setEditLimit]     = useState('');
   const mountedRef = useRef(false);
 
   const dataCache    = useRef<Partial<Record<Period, { scores: ScoreEntry[]; domains: Domain[]; apps: AppUsage[]; fetchedAt: number }>>>({});
@@ -421,12 +427,67 @@ export default function Dashboard() {
     return () => clearInterval(id);
   }, [period, fetchPeriodData]);
 
-  useEffect(() => {
+  const fetchGoals = useCallback(() => {
     fetch(`${API}/goals`, { headers: HEADERS })
       .then(r => r.json())
       .then(d => setGoals(Array.isArray(d) ? d : []))
       .catch(() => {});
   }, []);
+
+  useEffect(() => { fetchGoals(); }, [fetchGoals]);
+
+  async function createGoal() {
+    if (!addForm.domain.trim()) { setGoalError('Domain is required'); return; }
+    if (addForm.limit_minutes < 1) { setGoalError('Limit must be at least 1 minute'); return; }
+    setGoalSaving(true);
+    setGoalError(null);
+    try {
+      const res = await fetch(`${API}/goals`, {
+        method: 'POST',
+        headers: { ...HEADERS, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domain: addForm.domain.trim().replace(/^https?:\/\/(www\.)?/, '').split('/')[0],
+          label: addForm.label.trim() || undefined,
+          limit_minutes: addForm.limit_minutes,
+        }),
+      });
+      if (res.status === 409) { setGoalError('A goal for this domain already exists'); return; }
+      if (!res.ok) throw new Error('Failed to create goal');
+      setAddForm({ domain: '', label: '', limit_minutes: 60 });
+      setShowAddGoal(false);
+      fetchGoals();
+    } catch (e: any) {
+      setGoalError(e.message ?? 'Something went wrong');
+    } finally {
+      setGoalSaving(false);
+    }
+  }
+
+  async function deleteGoal(id: string) {
+    await fetch(`${API}/goals/${id}`, { method: 'DELETE', headers: HEADERS });
+    fetchGoals();
+  }
+
+  async function toggleGoal(id: string, active: boolean) {
+    await fetch(`${API}/goals/${id}`, {
+      method: 'PATCH',
+      headers: { ...HEADERS, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active }),
+    });
+    fetchGoals();
+  }
+
+  async function saveGoalLimit(id: string) {
+    const mins = parseInt(editLimit, 10);
+    if (isNaN(mins) || mins < 1) return;
+    await fetch(`${API}/goals/${id}`, {
+      method: 'PATCH',
+      headers: { ...HEADERS, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ limit_minutes: mins }),
+    });
+    setEditingGoal(null);
+    fetchGoals();
+  }
 
   const totalProd          = scores.reduce((s, e) => s + e.productive, 0);
   const totalUnprod        = scores.reduce((s, e) => s + e.unproductive, 0);
@@ -952,67 +1013,196 @@ export default function Dashboard() {
         )}
 
         {activeNav === 'goals' && (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }} className="fade-up">
-            {goals.length === 0 ? (
-              <div className="card" style={{ padding: '48px', textAlign: 'center', gridColumn: 'span 2' }}>
+          <div className="fade-up">
+
+            {/* Header row */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }}>
+                {goals.length} goal{goals.length !== 1 ? 's' : ''} · resets daily at midnight
+              </div>
+              <button onClick={() => { setShowAddGoal(v => !v); setGoalError(null); }} style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(99,102,241,0.35)',
+                background: showAddGoal ? 'rgba(99,102,241,0.18)' : 'rgba(99,102,241,0.08)',
+                color: '#818cf8', fontSize: 13, fontWeight: 500, fontFamily: 'inherit', cursor: 'pointer',
+                transition: 'all 0.15s',
+              }}>
+                <span style={{ fontSize: 16, lineHeight: 1 }}>{showAddGoal ? '×' : '+'}</span> {showAddGoal ? 'Cancel' : 'Add Goal'}
+              </button>
+            </div>
+
+            {/* Add Goal form */}
+            {showAddGoal && (
+              <div className="card" style={{ padding: '20px 24px', marginBottom: 12, borderColor: 'rgba(99,102,241,0.2)' }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#f0f0f2', marginBottom: 14 }}>New Screen Time Goal</div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 10, alignItems: 'end' }}>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 5 }}>Domain</div>
+                    <input
+                      value={addForm.domain}
+                      onChange={e => setAddForm(f => ({ ...f, domain: e.target.value }))}
+                      onKeyDown={e => e.key === 'Enter' && createGoal()}
+                      placeholder="instagram.com"
+                      style={{
+                        width: '100%', padding: '8px 12px', borderRadius: 8, boxSizing: 'border-box',
+                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
+                        color: '#f0f0f2', fontSize: 13, fontFamily: 'inherit', outline: 'none',
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 5 }}>Label (optional)</div>
+                    <input
+                      value={addForm.label}
+                      onChange={e => setAddForm(f => ({ ...f, label: e.target.value }))}
+                      onKeyDown={e => e.key === 'Enter' && createGoal()}
+                      placeholder="Instagram"
+                      style={{
+                        width: '100%', padding: '8px 12px', borderRadius: 8, boxSizing: 'border-box',
+                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
+                        color: '#f0f0f2', fontSize: 13, fontFamily: 'inherit', outline: 'none',
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 5 }}>Daily limit (min)</div>
+                    <input
+                      type="number" min={1}
+                      value={addForm.limit_minutes}
+                      onChange={e => setAddForm(f => ({ ...f, limit_minutes: parseInt(e.target.value) || 1 }))}
+                      onKeyDown={e => e.key === 'Enter' && createGoal()}
+                      style={{
+                        width: 90, padding: '8px 12px', borderRadius: 8, boxSizing: 'border-box',
+                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
+                        color: '#f0f0f2', fontSize: 13, fontFamily: 'inherit', outline: 'none',
+                      }}
+                    />
+                  </div>
+                </div>
+                {goalError && (
+                  <div style={{ marginTop: 10, fontSize: 12, color: '#f87171' }}>{goalError}</div>
+                )}
+                <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
+                  <button onClick={createGoal} disabled={goalSaving} style={{
+                    padding: '7px 18px', borderRadius: 8, border: 'none',
+                    background: '#6366f1', color: '#fff',
+                    fontSize: 13, fontWeight: 500, fontFamily: 'inherit', cursor: goalSaving ? 'wait' : 'pointer',
+                    opacity: goalSaving ? 0.6 : 1,
+                  }}>
+                    {goalSaving ? 'Saving…' : 'Save Goal'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Goal cards */}
+            {goals.length === 0 && !showAddGoal ? (
+              <div className="card" style={{ padding: '56px 48px', textAlign: 'center' }}>
                 <div style={{ fontSize: 36, marginBottom: 12 }}>🎯</div>
                 <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-0.3px', marginBottom: 6, color: '#f0f0f2' }}>No goals yet</div>
-                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }}>Add a goal via the API to start tracking limits.</div>
-                <code style={{
-                  display: 'block', marginTop: 16,
-                  background: 'rgba(255,255,255,0.04)',
-                  border: '1px solid rgba(255,255,255,0.08)',
-                  borderRadius: 10, padding: '12px 16px',
-                  fontSize: 12, color: 'rgba(255,255,255,0.5)', textAlign: 'left',
-                }}>
-                  {`POST /goals\n{ "domain": "instagram.com", "limit_minutes": 120 }`}
-                </code>
+                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }}>Set a daily screen time limit for any site. The extension will block it once you hit the limit.</div>
               </div>
-            ) : goals.map(goal => (
-              <div key={goal.id} className="card card-hover" style={{ padding: '24px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-                  <div>
-                    <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>{goal.label}</div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 2 }}>{goal.domain}</div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                {goals.map(goal => (
+                  <div key={goal.id} className="card" style={{ padding: '22px 24px' }}>
+                    {/* Title row */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{goal.label}</div>
+                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', marginTop: 2 }}>{goal.domain}</div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, marginLeft: 10 }}>
+                        <div style={{
+                          fontSize: 10, fontWeight: 600, padding: '3px 8px', borderRadius: 5, letterSpacing: '0.04em',
+                          background: goal.breached ? 'rgba(248,113,113,0.12)' : goal.active ? 'rgba(52,211,153,0.1)' : 'rgba(255,255,255,0.05)',
+                          color: goal.breached ? '#f87171' : goal.active ? '#34d399' : 'rgba(255,255,255,0.3)',
+                        }}>
+                          {goal.breached ? 'LIMIT HIT' : goal.active ? 'ACTIVE' : 'PAUSED'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Progress bar */}
+                    <div style={{ marginBottom: 14 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'rgba(255,255,255,0.3)', marginBottom: 7 }}>
+                        <span>{Math.round(goal.used_minutes)} min used</span>
+                        {editingGoal === goal.id ? (
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <input
+                              type="number" min={1} value={editLimit}
+                              onChange={e => setEditLimit(e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') saveGoalLimit(goal.id); if (e.key === 'Escape') setEditingGoal(null); }}
+                              autoFocus
+                              style={{
+                                width: 54, padding: '2px 6px', borderRadius: 5,
+                                background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(99,102,241,0.4)',
+                                color: '#f0f0f2', fontSize: 11, fontFamily: 'inherit', outline: 'none',
+                              }}
+                            />
+                            <span style={{ color: 'rgba(255,255,255,0.25)' }}>min</span>
+                            <button onClick={() => saveGoalLimit(goal.id)} style={{ background: 'none', border: 'none', color: '#34d399', cursor: 'pointer', fontSize: 13, padding: '0 2px' }}>✓</button>
+                            <button onClick={() => setEditingGoal(null)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 13, padding: '0 2px' }}>✕</button>
+                          </span>
+                        ) : (
+                          <button onClick={() => { setEditingGoal(goal.id); setEditLimit(String(goal.limit_minutes)); }} style={{
+                            background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer',
+                            fontSize: 11, fontFamily: 'inherit', padding: 0,
+                          }}>
+                            {goal.limit_minutes} min limit ✎
+                          </button>
+                        )}
+                      </div>
+                      <div style={{ height: 6, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
+                        <div style={{
+                          height: '100%', borderRadius: 999,
+                          width: `${Math.min(100, goal.usage_pct)}%`,
+                          background: goal.usage_pct >= 100 ? '#ef4444' : goal.usage_pct >= 80 ? '#f59e0b' : '#34d399',
+                          transition: 'width 0.8s ease',
+                        }} />
+                      </div>
+                    </div>
+
+                    {/* Bottom row: % + actions */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{
+                        fontSize: 28, fontWeight: 700, letterSpacing: '-1px',
+                        color: goal.usage_pct >= 100 ? '#f87171' : goal.usage_pct >= 80 ? '#f59e0b' : '#f0f0f2',
+                      }}>
+                        {goal.usage_pct}%
+                        <span style={{ fontSize: 11, fontWeight: 400, color: 'rgba(255,255,255,0.25)', marginLeft: 6, letterSpacing: 0 }}>
+                          {goal.limit_minutes - Math.round(goal.used_minutes) > 0
+                            ? `${goal.limit_minutes - Math.round(goal.used_minutes)} min left`
+                            : 'exceeded'}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          onClick={() => toggleGoal(goal.id, !goal.active)}
+                          title={goal.active ? 'Pause goal' : 'Resume goal'}
+                          style={{
+                            padding: '5px 10px', borderRadius: 7, border: '1px solid rgba(255,255,255,0.1)',
+                            background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.5)',
+                            fontSize: 12, fontFamily: 'inherit', cursor: 'pointer',
+                          }}>
+                          {goal.active ? 'Pause' : 'Resume'}
+                        </button>
+                        <button
+                          onClick={() => { if (confirm(`Delete goal for ${goal.domain}?`)) deleteGoal(goal.id); }}
+                          title="Delete goal"
+                          style={{
+                            padding: '5px 8px', borderRadius: 7, border: '1px solid rgba(248,113,113,0.15)',
+                            background: 'rgba(248,113,113,0.05)', color: 'rgba(248,113,113,0.6)',
+                            fontSize: 12, fontFamily: 'inherit', cursor: 'pointer',
+                          }}>
+                          Delete
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                  <div style={{
-                    fontSize: 10, fontWeight: 600, padding: '3px 9px', borderRadius: 5,
-                    background: goal.breached ? 'rgba(248,113,113,0.12)' : goal.active ? 'rgba(52,211,153,0.12)' : 'rgba(255,255,255,0.05)',
-                    color: goal.breached ? '#f87171' : goal.active ? '#34d399' : 'rgba(255,255,255,0.3)',
-                    letterSpacing: '0.04em',
-                  }}>
-                    {goal.breached ? 'LIMIT REACHED' : goal.active ? 'ACTIVE' : 'PAUSED'}
-                  </div>
-                </div>
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 8 }}>
-                    <span>{Math.round(goal.used_minutes)} min used</span>
-                    <span>{goal.limit_minutes} min limit</span>
-                  </div>
-                  <div style={{ height: 5, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
-                    <div style={{
-                      height: '100%', borderRadius: 999,
-                      width: `${Math.min(100, goal.usage_pct)}%`,
-                      background: goal.usage_pct >= 100 ? '#f87171' : goal.usage_pct >= 80 ? '#f59e0b' : '#34d399',
-                      transition: 'width 0.8s ease',
-                    }} />
-                  </div>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{
-                    fontSize: 30, fontWeight: 700, letterSpacing: '-1px',
-                    color: goal.usage_pct >= 100 ? '#f87171' : goal.usage_pct >= 80 ? '#f59e0b' : '#f0f0f2',
-                  }}>
-                    {goal.usage_pct}%
-                  </div>
-                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>
-                    {goal.limit_minutes - Math.round(goal.used_minutes) > 0
-                      ? `${goal.limit_minutes - Math.round(goal.used_minutes)} min remaining`
-                      : 'Limit exceeded'}
-                  </div>
-                </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
 

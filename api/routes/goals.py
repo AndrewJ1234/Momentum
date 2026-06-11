@@ -38,20 +38,20 @@ class GoalUpdate(BaseModel):
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
+DURATION_FALLBACK = 60  # seconds, for events that predate duration tracking
+
 def _usage_today(domain: str, db: Session) -> float:
     """Return how many minutes the user has spent on `domain` today."""
     row = db.execute(text("""
-        SELECT COUNT(*) AS visits
+        SELECT COALESCE(SUM(COALESCE(duration_seconds, :fallback)), 0) AS total_seconds
         FROM events
         WHERE timestamp >= now() - interval '1 day'
           AND regexp_replace(
                 regexp_replace(url, '^https?://(www\\.)?', ''),
                 '/.*$', ''
               ) = :domain
-    """), {"domain": domain}).fetchone()
-    # Each event ≈ 1 tab capture. Assuming ~1 capture per minute as a rough proxy.
-    # Adjust the multiplier once you track actual dwell time.
-    return float(row.visits) if row else 0.0
+    """), {"domain": domain, "fallback": DURATION_FALLBACK}).fetchone()
+    return float(row.total_seconds) / 60.0 if row else 0.0
 
 def _goal_to_dict(goal, usage_minutes: float) -> dict:
     pct = min(100, round((usage_minutes / goal.limit_minutes) * 100)) if goal.limit_minutes > 0 else 0
