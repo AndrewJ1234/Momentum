@@ -17,11 +17,14 @@ type Period = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
 interface ScoreEntry {
   period_start: string;
-  total_score: number;
   total_events: number;
   productive: number;
   unproductive: number;
   neutral: number;
+  total_active_seconds: number;
+  productive_seconds: number;
+  unproductive_seconds: number;
+  productivity_pct: number;
 }
 
 interface StructuredInsight {
@@ -32,7 +35,7 @@ interface StructuredInsight {
 }
 
 interface Insight {
-  stats: { total_events: number; productive: number; unproductive: number; total_score: number };
+  stats: { total_events: number; productive: number; unproductive: number; productivity_pct: number; total_active_seconds: number };
   insight: StructuredInsight | string;
 }
 
@@ -425,17 +428,21 @@ export default function Dashboard() {
       .catch(() => {});
   }, []);
 
-  const totalScore   = scores.reduce((s, e) => s + e.total_score, 0);
-  const totalProd    = scores.reduce((s, e) => s + e.productive, 0);
-  const totalUnprod  = scores.reduce((s, e) => s + e.unproductive, 0);
-  const totalNeutral = scores.reduce((s, e) => s + e.neutral, 0);
-  const totalEvents  = scores.reduce((s, e) => s + e.total_events, 0);
-  const focusMinutes = totalEvents;
-  const focusHours   = Math.floor(focusMinutes / 60);
-  const focusMins    = focusMinutes % 60;
-  const prodPct      = totalEvents > 0 ? Math.round((totalProd   / totalEvents) * 100) : 0;
-  const unprodPct    = totalEvents > 0 ? Math.round((totalUnprod / totalEvents) * 100) : 0;
-  const neutralPct   = totalEvents > 0 ? Math.max(0, 100 - prodPct - unprodPct) : 0;
+  const totalProd          = scores.reduce((s, e) => s + e.productive, 0);
+  const totalUnprod        = scores.reduce((s, e) => s + e.unproductive, 0);
+  const totalNeutral       = scores.reduce((s, e) => s + e.neutral, 0);
+  const totalEvents        = scores.reduce((s, e) => s + e.total_events, 0);
+  const totalActiveSecs    = scores.reduce((s, e) => s + (e.total_active_seconds ?? 0), 0);
+  const totalProdSecs      = scores.reduce((s, e) => s + (e.productive_seconds ?? 0), 0);
+  const totalUnprodSecs    = scores.reduce((s, e) => s + (e.unproductive_seconds ?? 0), 0);
+  // Time-based productivity percentage (0–100)
+  const prodPct      = totalActiveSecs > 0 ? Math.round((totalProdSecs   / totalActiveSecs) * 100) : 0;
+  const unprodPct    = totalActiveSecs > 0 ? Math.round((totalUnprodSecs / totalActiveSecs) * 100) : 0;
+  const neutralPct   = totalActiveSecs > 0 ? Math.max(0, 100 - prodPct - unprodPct) : 0;
+  // Focus time from actual tracked seconds, not event count
+  const focusSecs    = totalActiveSecs;
+  const focusHours   = Math.floor(focusSecs / 3600);
+  const focusMins    = Math.floor((focusSecs % 3600) / 60);
 
   const chartScores = (() => {
     if (period !== 'daily') return scores;
@@ -451,14 +458,14 @@ export default function Dashboard() {
       const hStr = String(h).padStart(2, '0');
       return byHour[h] ?? {
         period_start: `${todayStr}T${hStr}:00:00`,
-        total_score: 0, total_events: 0,
-        productive: 0, unproductive: 0, neutral: 0,
+        total_events: 0, productive: 0, unproductive: 0, neutral: 0,
+        total_active_seconds: 0, productive_seconds: 0, unproductive_seconds: 0,
+        productivity_pct: 0,
       } as ScoreEntry;
     });
   })();
 
-  let running = 0;
-  const cumulData = chartScores.map(s => ({ ...s, cumul: (running += s.total_score) }));
+  const cumulData = chartScores.map(s => ({ ...s, cumul: s.productivity_pct }));
 
   const now = new Date();
   const dateStr = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -625,12 +632,12 @@ export default function Dashboard() {
                     </div>
                     <div style={{
                       fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1,
-                      color: totalScore > 0 ? '#34d399' : totalScore < 0 ? '#f87171' : 'rgba(255,255,255,0.5)',
+                      color: prodPct >= 60 ? '#34d399' : prodPct >= 30 ? '#fbbf24' : prodPct > 0 ? '#f87171' : 'rgba(255,255,255,0.5)',
                     }}>
-                      {`${totalScore > 0 ? '+' : ''}${totalScore}`}
+                      {totalActiveSecs > 0 ? `${prodPct}%` : '—'}
                     </div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
-                      {`${prodPct}% productive`}
+                      of active time productive
                     </div>
                   </div>
 
@@ -653,7 +660,7 @@ export default function Dashboard() {
                       Focus Time
                     </div>
                     <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1, color: '#f0f0f2' }}>
-                      {focusHours > 0 ? `${focusHours}h ${focusMins}m` : `${focusMins}m`}
+                      {focusSecs > 0 ? (focusHours > 0 ? `${focusHours}h ${focusMins}m` : `${focusMins}m`) : '—'}
                     </div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
                       active {PERIOD_LABELS[period].toLowerCase()}
@@ -923,7 +930,7 @@ export default function Dashboard() {
                     <div style={{ display: 'flex', gap: 8, marginTop: 14, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                       {[
                         { label: 'Events',     val: insight.stats.total_events },
-                        { label: 'Score',      val: insight.stats.total_score > 0 ? `+${insight.stats.total_score}` : insight.stats.total_score },
+                        { label: 'Score',      val: `${insight.stats.productivity_pct ?? 0}%` },
                         { label: 'Productive', val: insight.stats.productive },
                       ].map(s => (
                         <div key={s.label} style={{

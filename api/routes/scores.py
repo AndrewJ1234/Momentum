@@ -9,6 +9,9 @@ from datetime import datetime
 
 router = APIRouter()
 
+# For events that predate duration tracking, assume 60s as a fallback.
+DURATION_FALLBACK = 60
+
 @router.get("/scores")
 def get_scores(
     period: str = Query(default="weekly", enum=["daily", "weekly", "monthly", "yearly"]),
@@ -30,12 +33,21 @@ def get_scores(
 
     rows = db.execute(text(f"""
         SELECT
-            date_trunc('{trunc}', timestamp) as period,
-            SUM(score) as total_score,
-            COUNT(*) as total_events,
-            COUNT(*) FILTER (WHERE score = 1)  as productive,
-            COUNT(*) FILTER (WHERE score = -1) as unproductive,
-            COUNT(*) FILTER (WHERE score = 0)  as neutral
+            date_trunc('{trunc}', timestamp)                                        AS period,
+            COUNT(*)                                                                AS total_events,
+            COUNT(*) FILTER (WHERE score =  1)                                      AS productive,
+            COUNT(*) FILTER (WHERE score = -1)                                      AS unproductive,
+            COUNT(*) FILTER (WHERE score =  0)                                      AS neutral,
+            SUM(COALESCE(duration_seconds, {DURATION_FALLBACK}))                    AS total_active_seconds,
+            SUM(COALESCE(duration_seconds, {DURATION_FALLBACK}))
+                FILTER (WHERE score =  1)                                           AS productive_seconds,
+            SUM(COALESCE(duration_seconds, {DURATION_FALLBACK}))
+                FILTER (WHERE score = -1)                                           AS unproductive_seconds,
+            ROUND(
+                100.0
+                * SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score = 1)
+                / NULLIF(SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})), 0)
+            )                                                                       AS productivity_pct
         FROM events
         WHERE timestamp >= now() - interval '{interval}'
         GROUP BY 1
@@ -46,16 +58,20 @@ def get_scores(
         "period": period,
         "data": [
             {
-                "period_start": row.period.isoformat(),
-                "total_score": row.total_score,
-                "total_events": row.total_events,
-                "productive": row.productive,
-                "unproductive": row.unproductive,
-                "neutral": row.neutral,
+                "period_start":          row.period.isoformat(),
+                "total_events":          row.total_events,
+                "productive":            row.productive,
+                "unproductive":          row.unproductive,
+                "neutral":               row.neutral,
+                "total_active_seconds":  float(row.total_active_seconds or 0),
+                "productive_seconds":    float(row.productive_seconds or 0),
+                "unproductive_seconds":  float(row.unproductive_seconds or 0),
+                "productivity_pct":      int(row.productivity_pct or 0),
             }
             for row in rows
         ]
     }
+
 
 @router.get("/scores/daily")
 def get_daily_scores(
@@ -65,12 +81,17 @@ def get_daily_scores(
 ):
     rows = db.execute(text(f"""
         SELECT
-            date_trunc('day', timestamp) AS period,
-            SUM(score)                   AS total_score,
-            COUNT(*)                     AS total_events,
-            COUNT(*) FILTER (WHERE score =  1) AS productive,
-            COUNT(*) FILTER (WHERE score = -1) AS unproductive,
-            COUNT(*) FILTER (WHERE score =  0) AS neutral
+            date_trunc('day', timestamp)                                            AS period,
+            COUNT(*)                                                                AS total_events,
+            COUNT(*) FILTER (WHERE score =  1)                                      AS productive,
+            COUNT(*) FILTER (WHERE score = -1)                                      AS unproductive,
+            COUNT(*) FILTER (WHERE score =  0)                                      AS neutral,
+            SUM(COALESCE(duration_seconds, {DURATION_FALLBACK}))                    AS total_active_seconds,
+            ROUND(
+                100.0
+                * SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score = 1)
+                / NULLIF(SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})), 0)
+            )                                                                       AS productivity_pct
         FROM events
         WHERE timestamp >= now() - interval '{days} days'
         GROUP BY 1
@@ -80,16 +101,18 @@ def get_daily_scores(
     return {
         "data": [
             {
-                "period_start":   row.period.isoformat(),
-                "total_score":    row.total_score,
-                "total_events":   row.total_events,
-                "productive":     row.productive,
-                "unproductive":   row.unproductive,
-                "neutral":        row.neutral,
+                "period_start":         row.period.isoformat(),
+                "total_events":         row.total_events,
+                "productive":           row.productive,
+                "unproductive":         row.unproductive,
+                "neutral":              row.neutral,
+                "total_active_seconds": float(row.total_active_seconds or 0),
+                "productivity_pct":     int(row.productivity_pct or 0),
             }
             for row in rows
         ]
     }
+
 
 @router.get("/insights")
 async def get_insights(
@@ -108,16 +131,22 @@ async def get_insights(
 
     stats = db.execute(text(f"""
         SELECT
-            COUNT(*) as total_events,
-            COUNT(*) FILTER (WHERE score = 1)  as productive,
-            COUNT(*) FILTER (WHERE score = -1) as unproductive,
-            COUNT(*) FILTER (WHERE score = 0)  as neutral,
-            SUM(score) as total_score
+            COUNT(*)                                                                AS total_events,
+            COUNT(*) FILTER (WHERE score =  1)                                      AS productive,
+            COUNT(*) FILTER (WHERE score = -1)                                      AS unproductive,
+            COUNT(*) FILTER (WHERE score =  0)                                      AS neutral,
+            SUM(COALESCE(duration_seconds, {DURATION_FALLBACK}))                    AS total_active_seconds,
+            ROUND(
+                100.0
+                * SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score = 1)
+                / NULLIF(SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})), 0)
+            )                                                                       AS productivity_pct
         FROM events
         WHERE timestamp >= now() - interval '{interval}'
     """)).fetchone()
 
-    # Combine URLs (browser) and app names (tracker) into a single ranked list
+    # Combine URLs (browser) and app names (tracker) into a single ranked list,
+    # weighted by time spent so brief visits don't dominate.
     top_productive = db.execute(text(f"""
         SELECT COALESCE(
             regexp_replace(url, '^https?://(www\\.)?', ''),
@@ -128,7 +157,7 @@ async def get_insights(
         AND timestamp >= now() - interval '{interval}'
         AND (url IS NOT NULL OR app_name IS NOT NULL)
         GROUP BY item
-        ORDER BY COUNT(*) DESC
+        ORDER BY SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) DESC
         LIMIT 3
     """)).fetchall()
 
@@ -142,25 +171,26 @@ async def get_insights(
         AND timestamp >= now() - interval '{interval}'
         AND (url IS NOT NULL OR app_name IS NOT NULL)
         GROUP BY item
-        ORDER BY COUNT(*) DESC
+        ORDER BY SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) DESC
         LIMIT 3
     """)).fetchall()
 
     stats_dict = {
-        "period": period,
-        "total_events": stats.total_events,
-        "productive": stats.productive,
-        "unproductive": stats.unproductive,
-        "neutral": stats.neutral,
-        "total_score": stats.total_score,
-        "top_productive": [row.item for row in top_productive],
-        "top_unproductive": [row.item for row in top_unproductive],
+        "period":               period,
+        "total_events":         stats.total_events,
+        "productive":           stats.productive,
+        "unproductive":         stats.unproductive,
+        "neutral":              stats.neutral,
+        "total_active_seconds": float(stats.total_active_seconds or 0),
+        "productivity_pct":     int(stats.productivity_pct or 0),
+        "top_productive":       [row.item for row in top_productive],
+        "top_unproductive":     [row.item for row in top_unproductive],
     }
 
     insight = await generate_insight(stats_dict)
 
     return {
-        "period": period,
-        "stats": stats_dict,
-        "insight": insight
+        "period":  period,
+        "stats":   stats_dict,
+        "insight": insight,
     }
