@@ -32,6 +32,12 @@ NEUTRAL = {
     "calendar.google.com", "maps.google.com"
 }
 
+# Keywords matched against the full URL + window title (case-insensitive).
+# Checked before Ollama so these are always caught regardless of domain.
+UNPRODUCTIVE_URL_KEYWORDS = [
+    "anime",
+]
+
 SCORE_MAP = {
     "productive": 1,
     "neutral": 0,
@@ -45,13 +51,43 @@ def extract_domain(url: str) -> str:
         return ""
 
 def hardcoded_classify(domain: str) -> str | None:
-    if domain in PRODUCTIVE:
-        return "productive"
-    if domain in UNPRODUCTIVE:
-        return "unproductive"
-    if domain in NEUTRAL:
-        return "neutral"
+    # Exact match
+    if domain in PRODUCTIVE:   return "productive"
+    if domain in UNPRODUCTIVE: return "unproductive"
+    if domain in NEUTRAL:      return "neutral"
+    # Subdomain fallback: play.hulu.com → hulu.com
+    parts = domain.split(".")
+    if len(parts) > 2:
+        parent = ".".join(parts[-2:])
+        if parent in PRODUCTIVE:   return "productive"
+        if parent in UNPRODUCTIVE: return "unproductive"
+        if parent in NEUTRAL:      return "neutral"
     return None
+
+async def ollama_classify_app(app_name: str, window_title: str = "") -> str:
+    """Use Ollama to classify a desktop app not covered by hardcoded rules."""
+    prompt = (
+        f"Classify this macOS desktop application as exactly one of: productive, neutral, unproductive.\n"
+        f"App: {app_name}\n"
+        f"Window title: {window_title}\n"
+        f"productive = coding tools, terminals, IDEs, office/writing apps, design tools, video editing, work communication\n"
+        f"unproductive = games, video streaming clients, social media native apps, music players during distraction\n"
+        f"neutral = system utilities, file manager, settings, calendar, notes, preview, app store\n"
+        f"Reply with exactly one word: productive, neutral, or unproductive."
+    )
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(
+                f"{os.getenv('OLLAMA_URL')}/api/generate",
+                json={"model": "qwen2.5:1.5b", "prompt": prompt, "stream": False, "think": False}
+            )
+            result = response.json()["response"].strip().lower()
+            if result in SCORE_MAP:
+                return result
+            return "neutral"
+    except Exception:
+        return "neutral"
+
 
 async def ollama_classify(url: str, title: str, page_context: str = "") -> str:
     prompt = (
@@ -65,7 +101,8 @@ async def ollama_classify(url: str, title: str, page_context: str = "") -> str:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(
                 f"{os.getenv('OLLAMA_URL')}/api/generate",
-                json={"model": "qwen3.5", "prompt": prompt, "stream": False, "think": False}
+                # json={"model": "qwen3.5", "prompt": prompt, "stream": False, "think": False}
+                json={"model": "qwen2.5:1.5b", "prompt": prompt, "stream": False, "think": False}
             )
             result = response.json()["response"].strip().lower()
             if result in SCORE_MAP:
@@ -75,15 +112,22 @@ async def ollama_classify(url: str, title: str, page_context: str = "") -> str:
         return "neutral"
 
 async def classify(url: str, title: str, page_context: str = "", db_label: str | None = None) -> tuple[str, int]:
+    # Hardcoded rules always win — they're explicit and up-to-date.
+    # DB cache is checked second (covers Ollama-classified domains).
+    domain = extract_domain(url)
+    label = hardcoded_classify(domain)
+    if label:
+        return label, SCORE_MAP[label]
+
+    # Keyword rules: catch entertainment sites regardless of domain
+    haystack = (url + " " + title).lower()
+    if any(kw in haystack for kw in UNPRODUCTIVE_URL_KEYWORDS):
+        return "unproductive", SCORE_MAP["unproductive"]
+
     if db_label:
         return db_label, SCORE_MAP[db_label]
 
-    domain = extract_domain(url)
-    label = hardcoded_classify(domain)
-
-    if not label:
-        label = await ollama_classify(url, title, page_context  or "")
-
+    label = await ollama_classify(url, title, page_context or "")
     return label, SCORE_MAP[label]
 
 def _parse_json_response(raw: str) -> dict | None:
