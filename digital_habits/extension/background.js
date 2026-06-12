@@ -119,7 +119,7 @@ async function redirectBlockedTabs() {
     const exp = overrides[`override_${domain}`];
     if (exp && now < exp) continue; // override still active — leave the tab alone
     chrome.tabs.update(tab.id, {
-      url: chrome.runtime.getURL(`blocked.html?domain=${encodeURIComponent(domain)}`),
+      url: chrome.runtime.getURL(`blocked.html?domain=${encodeURIComponent(domain)}&src=redirect`),
     });
   }
 }
@@ -350,6 +350,7 @@ function setupAlarms() {
   chrome.alarms.create(GOAL_CHECK_ALARM, { periodInMinutes: GOAL_CHECK_INTERVAL_MINUTES });
   chrome.alarms.create(HEARTBEAT_ALARM,  { periodInMinutes: HEARTBEAT_INTERVAL });
   scheduleNextPeakHourAlarm();
+  chrome.alarms.create(REMINDER_CHECK_ALARM, { periodInMinutes: 1 });
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -370,13 +371,23 @@ chrome.runtime.onStartup.addListener(() => {
   refreshGoalStatus();
 });
 
-chrome.alarms.onAlarm.addListener(alarm => {
+chrome.alarms.onAlarm.addListener(async alarm => {
   if (alarm.name === FLUSH_ALARM)      flushToAPI();
   if (alarm.name === GOAL_CHECK_ALARM) refreshGoalStatus();
   if (alarm.name === HEARTBEAT_ALARM)  handleHeartbeat();
+  if (alarm.name === REMINDER_CHECK_ALARM) checkReminders();
   if (alarm.name === PEAK_HOUR_ALARM) {
     checkPeakHourPrompt();
-    scheduleNextPeakHourAlarm(); // pick a new random time in the next hour
+    scheduleNextPeakHourAlarm();
+  }
+  // Snoozed reminder — re-fire after 30-minute delay
+  if (alarm.name.startsWith('snooze_')) {
+    const data = await chrome.storage.local.get(alarm.name);
+    const item = data[alarm.name];
+    if (item) {
+      showReminderNotification(item);
+      chrome.storage.local.remove(alarm.name);
+    }
   }
 });
 
@@ -395,3 +406,117 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // keep channel open for async sendResponse
   }
 });
+
+// ── Reminders ────────────────────────────────────────────────────────────────
+
+const REMINDER_CHECK_ALARM = 'momentum-reminder-check';
+// Map notificationId → pending log data so button clicks can act on it
+const pendingNotifications = {};
+
+async function checkReminders() {
+  const token = await getToken();
+  if (!token) return;
+  try {
+    const res = await fetch(`${API_URL}/reminders/pending`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!res.ok) return;
+    const items = await res.json();
+    for (const item of items) {
+      showReminderNotification(item);
+    }
+  } catch (err) {
+    console.warn('[Momentum] Reminder check failed:', err.message);
+  }
+}
+
+function showReminderNotification(item) {
+  const notifId = `reminder_${item.log_id}`;
+
+  const buttons = [];
+  if (item.type === 'leetcode') {
+    if (item.problem_url) buttons.push({ title: 'Open Problem' });
+    if (item.sheet_url)   buttons.push({ title: 'Open Sheet' });
+  } else {
+    if (item.url) buttons.push({ title: 'Open Link' });
+  }
+  const snoozeIndex = buttons.length;
+  buttons.push({ title: 'Snooze 30m' });
+
+  pendingNotifications[notifId] = { ...item, snoozeIndex };
+
+  const title   = item.type === 'leetcode'
+    ? `🧠 ${item.name}`
+    : `⏰ ${item.name}`;
+  const message = item.type === 'leetcode'
+    ? (item.problem_title || 'A new problem is ready for you')
+    : (item.message || item.name);
+
+  chrome.notifications.create(notifId, {
+    type:     'basic',
+    iconUrl:  'icons/icon48.png',
+    title,
+    message,
+    buttons,
+    requireInteraction: true,
+  });
+}
+
+chrome.notifications.onButtonClicked.addListener((notifId, buttonIndex) => {
+  const stored = pendingNotifications[notifId];
+  if (!stored) return;
+
+  const { snoozeIndex, ...item } = stored;
+
+  // Snooze: re-show the notification after 30 minutes
+  if (buttonIndex === snoozeIndex) {
+    const snoozeKey = `snooze_${notifId}`;
+    chrome.storage.local.set({ [snoozeKey]: item });
+    chrome.alarms.create(snoozeKey, { delayInMinutes: 30 });
+    chrome.notifications.clear(notifId);
+    delete pendingNotifications[notifId];
+    return;
+  }
+
+  let urlToOpen = null;
+
+  if (item.type === 'leetcode') {
+    if (buttonIndex === 0 && item.problem_url) {
+      urlToOpen = item.problem_url;
+      markReminderOpened(item.log_id);
+    } else if (buttonIndex === 1 && item.sheet_url) {
+      urlToOpen = item.sheet_url;
+    }
+  } else {
+    if (buttonIndex === 0 && item.url) {
+      urlToOpen = item.url;
+      markReminderOpened(item.log_id);
+    }
+  }
+
+  if (urlToOpen) chrome.tabs.create({ url: urlToOpen });
+  chrome.notifications.clear(notifId);
+  delete pendingNotifications[notifId];
+});
+
+chrome.notifications.onClicked.addListener((notifId) => {
+  const item = pendingNotifications[notifId];
+  if (!item) return;
+  // Clicking the body opens the primary URL
+  const url = item.type === 'leetcode' ? item.problem_url : item.url;
+  if (url) {
+    chrome.tabs.create({ url });
+    markReminderOpened(item.log_id);
+  }
+  chrome.notifications.clear(notifId);
+  delete pendingNotifications[notifId];
+});
+
+async function markReminderOpened(logId) {
+  const token = await getToken();
+  if (!token) return;
+  fetch(`${API_URL}/reminders/log/${logId}/opened`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${token}` }
+  }).catch(() => {});
+}

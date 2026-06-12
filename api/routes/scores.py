@@ -45,8 +45,11 @@ def get_scores(
                 FILTER (WHERE score = -1)                                           AS unproductive_seconds,
             ROUND(
                 100.0
-                * SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score = 1)
-                / NULLIF(SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})), 0)
+                * SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score =  1)
+                / NULLIF(
+                    SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score =  1)
+                    + SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score = -1)
+                  , 0)
             )                                                                       AS productivity_pct
         FROM events
         WHERE timestamp >= now() - interval '{interval}'
@@ -89,8 +92,11 @@ def get_daily_scores(
             SUM(COALESCE(duration_seconds, {DURATION_FALLBACK}))                    AS total_active_seconds,
             ROUND(
                 100.0
-                * SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score = 1)
-                / NULLIF(SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})), 0)
+                * SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score =  1)
+                / NULLIF(
+                    SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score =  1)
+                    + SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score = -1)
+                  , 0)
             )                                                                       AS productivity_pct
         FROM events
         WHERE timestamp >= now() - interval '{days} days'
@@ -138,8 +144,11 @@ async def get_insights(
             SUM(COALESCE(duration_seconds, {DURATION_FALLBACK}))                    AS total_active_seconds,
             ROUND(
                 100.0
-                * SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score = 1)
-                / NULLIF(SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})), 0)
+                * SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score =  1)
+                / NULLIF(
+                    SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score =  1)
+                    + SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) FILTER (WHERE score = -1)
+                  , 0)
             )                                                                       AS productivity_pct
         FROM events
         WHERE timestamp >= now() - interval '{interval}'

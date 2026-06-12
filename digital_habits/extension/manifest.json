@@ -2,34 +2,30 @@
   "manifest_version": 3,
   "name": "Digital Habits Tracker",
   "version": "1.0",
-  "permissions": ["tabs", "storage", "activeTab", "scripting", "alarms", "webNavigation", "idle", "declarativeNetRequest"],
+  "permissions": ["tabs", "storage", "activeTab", "scripting", "alarms", "webNavigation", "idle", "declarativeNetRequest", "notifications"],
   "background": {
     "service_worker": "background.js"
   },
-    "content_scripts": [
-        {
-            "matches": ["<all_urls>"],
-            "js": ["content.js"],
-            "run_at": "document_idle"
-        }
-    ],
-
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "host_permissions": [
     "http://127.0.0.1:8000/*",
     "<all_urls>"
-],
-
-"web_accessible_resources": [{
-  "resources": ["blocked.html", "rating.js", "rating.html", "icons/*"],
-  "matches": ["<all_urls>"]
-}],
-
-"action": {
-  "default_icon": "icons/icon48.png",
-  "default_popup": "popup.html"
-},
-
-"icons": {
+  ],
+  "web_accessible_resources": [{
+    "resources": ["blocked.html", "blocked.js", "rating.js", "rating.html", "icons/*"],
+    "matches": ["<all_urls>"]
+  }],
+  "action": {
+    "default_icon": "icons/icon48.png",
+    "default_popup": "popup.html"
+  },
+  "icons": {
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   }

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Float, DateTime, Text, Boolean, Date, func
+from sqlalchemy import Column, String, Integer, Float, DateTime, Text, Boolean, Date, func, JSON
 from sqlalchemy.dialects.postgresql import UUID
 from database import Base
 import uuid
@@ -74,6 +74,43 @@ class PeakHourSettings(Base):
     Single-row settings table for the peak hours feature.
     """
     __tablename__ = "peak_hour_settings"
- 
+
     id                = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     prompting_enabled = Column(Boolean, default=True, nullable=False)
+
+
+class Reminder(Base):
+    """
+    A scheduled reminder. Fires on a cron schedule and delivers a Chrome
+    notification via the extension.
+
+    type = "leetcode"  → config: { "topic": "trees", "sheet_url": "..." }
+    type = "general"   → config: { "message": "...", "url": "..." }
+    """
+    __tablename__ = "reminders"
+
+    id         = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name       = Column(String, nullable=False)
+    type       = Column(String, nullable=False)          # "leetcode" | "general"
+    config     = Column(JSON, nullable=False, default=dict)
+    cron_expr  = Column(String, nullable=False)          # "0 21 * * *" = 9 pm daily
+    enabled    = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ReminderLog(Base):
+    """
+    One row per reminder firing. The extension polls for rows where
+    notified_at IS NULL to know what notifications to show.
+    """
+    __tablename__ = "reminder_log"
+
+    id            = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    reminder_id   = Column(UUID(as_uuid=True), nullable=False)
+    fired_at      = Column(DateTime, nullable=False)
+    problem_slug  = Column(String, nullable=True)    # LeetCode slug
+    problem_title = Column(String, nullable=True)
+    problem_url   = Column(String, nullable=True)
+    notified_at   = Column(DateTime, nullable=True)  # set when extension picks it up
+    opened        = Column(Boolean, default=False)   # user clicked "Open"
+    created_at    = Column(DateTime, default=datetime.utcnow)

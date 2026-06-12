@@ -157,7 +157,7 @@ async def generate_insight(stats: dict) -> dict:
         f"Period: {stats['period']}\n"
         f"Productive: {stats['productive']} events ({prod_pct}%)\n"
         f"Unproductive: {stats['unproductive']} events\n"
-        f"Score: {stats['total_score']}\n"
+        f"Productivity score: {stats.get('productivity_pct', prod_pct)}%\n"
         f"Top productive: {top_prod}\n"
         f"Top unproductive: {top_unprod}\n\n"
         "Rules:\n"
@@ -170,7 +170,7 @@ async def generate_insight(stats: dict) -> dict:
         async with httpx.AsyncClient(timeout=30) as client:
             response = await client.post(
                 f"{os.getenv('OLLAMA_URL')}/api/generate",
-                json={"model": "qwen3.5", "prompt": prompt, "stream": False, "think": False}
+                json={"model": "qwen2.5:1.5b", "prompt": prompt, "stream": False, "think": False}
             )
             raw = response.json()["response"].strip()
             parsed = _parse_json_response(raw)

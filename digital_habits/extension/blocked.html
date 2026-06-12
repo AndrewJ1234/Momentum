@@ -70,42 +70,11 @@
     </div>
     <p>You've hit your daily limit. Take a break — your future self will thank you.</p>
     <div class="actions">
-      <button class="btn-back" onclick="history.back()">← Go back</button>
-      <button class="btn-override" onclick="override()">Override (5 min)</button>
+      <button class="btn-back">← Go back</button>
+      <button class="btn-override">Override (5 min)</button>
     </div>
   </div>
 
-  <script>
-    const params = new URLSearchParams(location.search);
-    const domain = params.get('domain') || 'this site';
-    document.getElementById('domain-label').textContent = domain;
-
-    // Fetch goal status to show usage numbers
-    chrome.storage.sync.get('bearerToken', async ({ bearerToken }) => {
-      const token = bearerToken || 'dev-token-123';
-      try {
-        const res = await fetch('http://127.0.0.1:8000/goal-status', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await res.json();
-        const goal = data.breached_domains.find(d => d.domain === domain);
-        if (goal) {
-          document.getElementById('usage-text').textContent =
-            `${Math.round(goal.used_minutes)} / ${goal.limit_minutes} min`;
-          const pct = Math.min(100, Math.round((goal.used_minutes / goal.limit_minutes) * 100));
-          document.getElementById('progress-fill').style.width = pct + '%';
-        }
-      } catch {}
-    });
-
-    function override() {
-      // Tell the background to remove the DNR rule for this domain for 5 minutes,
-      // then navigate there. We wait for the response so the rule is gone before
-      // Chrome evaluates the new navigation request.
-      chrome.runtime.sendMessage({ action: 'set-override', domain }, () => {
-        window.location.href = `https://${domain}`;
-      });
-    }
-  </script>
+  <script src="blocked.js"></script>
 </body>
 </html>

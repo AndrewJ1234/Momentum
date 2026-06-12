@@ -69,6 +69,84 @@ interface Goal {
   active: boolean;
 }
 
+interface Reminder {
+  id: string;
+  name: string;
+  type: 'leetcode' | 'general';
+  config: Record<string, string | boolean>;
+  cron_expr: string;
+  enabled: boolean;
+  created_at: string;
+}
+
+const LEETCODE_TOPICS = [
+  { value: 'arrays',             label: 'Arrays & Hashing' },
+  { value: 'two_pointers',       label: 'Two Pointers' },
+  { value: 'sliding_window',     label: 'Sliding Window' },
+  { value: 'stack',              label: 'Stack' },
+  { value: 'binary_search',      label: 'Binary Search' },
+  { value: 'linked_lists',       label: 'Linked Lists' },
+  { value: 'trees',              label: 'Trees' },
+  { value: 'tries',              label: 'Tries' },
+  { value: 'heaps',              label: 'Heap / Priority Queue' },
+  { value: 'backtracking',       label: 'Backtracking' },
+  { value: 'graphs',             label: 'Graphs' },
+  { value: 'advanced_graphs',    label: 'Advanced Graphs' },
+  { value: 'dynamic_programming','label': 'Dynamic Programming' },
+  { value: 'greedy',             label: 'Greedy' },
+  { value: 'intervals',          label: 'Intervals' },
+  { value: 'math',               label: 'Math & Geometry' },
+  { value: 'bit_manipulation',   label: 'Bit Manipulation' },
+  { value: 'strings',            label: 'Strings' },
+];
+
+const REMINDER_TYPES = [
+  { value: 'leetcode',       label: 'LeetCode Problem',   icon: '🧠' },
+  { value: 'behavioral',     label: 'Behavioral Interview', icon: '🗣️' },
+  { value: 'system_design',  label: 'System Design',       icon: '🏗️' },
+  { value: 'reading',        label: 'Reading / Study',     icon: '📚' },
+  { value: 'general',        label: 'General',             icon: '⏰' },
+  { value: '__custom__',     label: 'Custom…',             icon: '✏️' },
+];
+
+// Cron helpers — time is "HH:MM" string, days is array of cron weekday ints (0=Sun…6=Sat)
+function cronFromForm(time: string, days: number[]): string {
+  const [hStr, mStr] = time.split(':');
+  const h = parseInt(hStr) || 21;
+  const m = parseInt(mStr) || 0;
+  const dStr = days.length === 0 || days.length === 7 ? '*' : [...days].sort().join(',');
+  return `${m} ${h} * * ${dStr}`;
+}
+function parseFromCron(cron: string): { time: string; days: number[] } {
+  const parts = cron.trim().split(/\s+/);
+  const min = parseInt(parts[0] || '0');
+  const hr  = parseInt(parts[1] || '21');
+  const time = `${String(hr).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  const dp   = parts[4] || '*';
+  const days = dp === '*' ? [0,1,2,3,4,5,6] : dp.split(',').map(Number);
+  return { time, days };
+}
+function fmtDisplayTime(time: string): string {
+  const [hStr, mStr] = time.split(':');
+  const h = parseInt(hStr) || 0;
+  const m = parseInt(mStr) || 0;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+function fmtDays(days: number[]): string {
+  if (days.length === 0 || days.length === 7) return 'Every day';
+  const sorted = [...days].sort();
+  if (sorted.join() === '1,2,3,4,5') return 'Weekdays';
+  if (sorted.join() === '0,6')        return 'Weekends';
+  const names = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  return sorted.map(d => names[d]).join(', ');
+}
+const TOPIC_EMOJI: Record<string, string> = {
+  arrays: '🔢', strings: '🔤', trees: '🌲', graphs: '🕸️',
+  dynamic_programming: '📐', binary_search: '🔍', linked_lists: '🔗',
+  two_pointers: '👆', sliding_window: '🪟', heaps: '🏔️', backtracking: '🔄',
+};
+
 const PERIOD_LABELS: Record<Period, string> = {
   daily: 'Today', weekly: 'This Week', monthly: 'This Month', yearly: 'This Year',
 };
@@ -339,10 +417,28 @@ export default function Dashboard() {
   const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [activeNav, setActiveNav]   = useState<'overview' | 'goals' | 'focus'>('overview');
+  const [activeNav, setActiveNav]   = useState<'overview' | 'goals' | 'focus' | 'reminders'>('overview');
   const [showAddGoal, setShowAddGoal] = useState(false);
   const [addForm, setAddForm]         = useState({ domain: '', label: '', limit_minutes: 60 });
   const [goalSaving, setGoalSaving]   = useState(false);
+
+  // Reminders state
+  const [reminders, setReminders]             = useState<Reminder[]>([]);
+  const [showAddReminder, setShowAddReminder]   = useState(false);
+  const [editingReminderId, setEditingReminderId] = useState<string | null>(null);
+  const BLANK_REMINDER_FORM = {
+    name: '', type: 'leetcode',
+    customType: '',                          // used when type === '__custom__'
+    topic: 'arrays', difficulty: 'medium', sheet_url: '',
+    message: '', url: '',
+    time: '21:00',
+    days: [1, 2, 3, 4, 5] as number[],
+    use_ollama: false,
+    include_link: true,
+  };
+  const [reminderForm, setReminderForm]       = useState(BLANK_REMINDER_FORM);
+  const [reminderSaving, setReminderSaving]   = useState(false);
+  const [reminderError, setReminderError]     = useState<string | null>(null);
   const [goalError, setGoalError]     = useState<string | null>(null);
   const [editingGoal, setEditingGoal] = useState<string | null>(null);
   const [editLimit, setEditLimit]     = useState('');
@@ -435,6 +531,20 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => { fetchGoals(); }, [fetchGoals]);
+
+  const fetchReminders = useCallback(() => {
+    fetch(`${API}/reminders`, { headers: HEADERS })
+      .then(r => r.json())
+      .then(d => setReminders(Array.isArray(d) ? d : []))
+      .catch(() => {});
+  }, []);
+  useEffect(() => { fetchReminders(); }, [fetchReminders]);
+  useEffect(() => {
+    if (activeNav !== 'reminders') return;
+    fetchReminders();
+    const id = setInterval(fetchReminders, 30_000);
+    return () => clearInterval(id);
+  }, [activeNav, fetchReminders]);
 
   // Re-fetch goals immediately on tab switch and every 30s while Goals tab is active.
   // This keeps usage percentages and breach status current without a full page reload.
@@ -637,7 +747,7 @@ export default function Dashboard() {
         </div>
 
         <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.05)', borderRadius: 10, padding: 3 }}>
-          {(['overview', 'goals', 'focus'] as const).map(tab => (
+          {(['overview', 'goals', 'focus', 'reminders'] as const).map(tab => (
             <button key={tab} className="nav-btn" onClick={() => setActiveNav(tab)} style={{
               background: activeNav === tab ? 'rgba(255,255,255,0.1)' : 'transparent',
               color: activeNav === tab ? '#f0f0f2' : 'rgba(255,255,255,0.35)',
@@ -1212,6 +1322,369 @@ export default function Dashboard() {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+
+        {activeNav === 'reminders' && (
+          <div className="fade-up">
+
+            {/* ── Header ── */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }}>
+                {reminders.length} reminder{reminders.length !== 1 ? 's' : ''} · fired via Chrome notification
+              </div>
+              {!editingReminderId && (
+                <button onClick={() => { setShowAddReminder(v => !v); setReminderError(null); if (showAddReminder) setReminderForm(BLANK_REMINDER_FORM); }} style={{
+                  display: 'flex', alignItems: 'center', gap: 6,
+                  padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(99,102,241,0.35)',
+                  background: showAddReminder ? 'rgba(99,102,241,0.18)' : 'rgba(99,102,241,0.08)',
+                  color: '#818cf8', fontSize: 13, fontWeight: 500, fontFamily: 'inherit', cursor: 'pointer',
+                }}>
+                  <span style={{ fontSize: 16, lineHeight: 1 }}>{showAddReminder ? '×' : '+'}</span>
+                  {showAddReminder ? 'Cancel' : 'Add Reminder'}
+                </button>
+              )}
+            </div>
+
+            {/* ── Add / Edit Reminder form ── */}
+            {(showAddReminder || editingReminderId !== null) && (() => {
+              const inp: React.CSSProperties = {
+                width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
+                borderRadius: 8, padding: '8px 12px', color: '#f0f0f2', fontSize: 13, fontFamily: 'inherit',
+              };
+              const lbl: React.CSSProperties = { fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 5 };
+              const col = (span = 1) => ({ gridColumn: `span ${span}` } as React.CSSProperties);
+              const rf = reminderForm;
+              const dayLabels = ['M','T','W','T','F','S','S'];
+              // cron weekday for each circle: Mon=1…Sat=6, Sun=0
+              const dayValues = [1, 2, 3, 4, 5, 6, 0];
+              const toggleDay = (d: number) =>
+                setReminderForm(f => ({
+                  ...f,
+                  days: f.days.includes(d) ? f.days.filter(x => x !== d) : [...f.days, d],
+                }));
+              // Derive the "actual" type string to send to the backend
+              const actualType = rf.type === '__custom__' ? (rf.customType.trim() || 'custom') : rf.type;
+              const isLeetcode  = actualType === 'leetcode';
+              const typeIcon    = REMINDER_TYPES.find(t => t.value === rf.type)?.icon || '⏰';
+
+              // notification preview content
+              const previewTopic = LEETCODE_TOPICS.find(t => t.value === rf.topic);
+              const previewEmoji = TOPIC_EMOJI[rf.topic] || '💡';
+              const previewDiff  = rf.difficulty === 'any' || !rf.difficulty ? '' : ` — ${rf.difficulty.charAt(0).toUpperCase() + rf.difficulty.slice(1)}`;
+              const previewTitle = isLeetcode ? `🧠 ${rf.name || 'Nightly LeetCode'}` : `${typeIcon} ${rf.name || 'My Reminder'}`;
+              const previewBody  = isLeetcode
+                ? `LeetCode — ${previewTopic?.label || 'Arrays'} ${previewEmoji}`
+                : (rf.message || 'Time to do the thing!');
+              const previewSub   = isLeetcode ? `Tonight: Kth Smallest Element in a BST${previewDiff}` : '';
+
+              return (
+                <div className="card" style={{ padding: '22px 24px', marginBottom: 12, borderColor: 'rgba(99,102,241,0.2)' }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: '#f0f0f2', marginBottom: 14 }}>
+                    {editingReminderId ? '✏️ Edit Reminder' : '+ New Reminder'}
+                  </div>
+
+                  {/* Row 1 — Name */}
+                  <div style={{ marginBottom: 12 }}>
+                    <div style={lbl}>Name</div>
+                    <input value={rf.name} onChange={e => setReminderForm(f => ({ ...f, name: e.target.value }))}
+                      placeholder="e.g. Nightly LeetCode" style={inp} />
+                  </div>
+
+                  {/* Row 2 — Type + topic/difficulty (LeetCode) or message/link (others) */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: isLeetcode ? 12 : 4 }}>
+                    <div>
+                      <div style={lbl}>Type</div>
+                      <select value={rf.type} onChange={e => setReminderForm(f => ({ ...f, type: e.target.value }))} style={inp}>
+                        {REMINDER_TYPES.map(t => <option key={t.value} value={t.value}>{t.icon} {t.label}</option>)}
+                      </select>
+                    </div>
+                    {isLeetcode ? (<>
+                      <div>
+                        <div style={lbl}>Topic / category</div>
+                        <select value={rf.topic} onChange={e => setReminderForm(f => ({ ...f, topic: e.target.value }))} style={inp}>
+                          {LEETCODE_TOPICS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <div style={lbl}>Difficulty</div>
+                        <select value={rf.difficulty} onChange={e => setReminderForm(f => ({ ...f, difficulty: e.target.value }))} style={inp}>
+                          <option value="any">Any</option>
+                          <option value="easy">Easy</option>
+                          <option value="medium">Medium</option>
+                          <option value="hard">Hard</option>
+                        </select>
+                      </div>
+                    </>) : (<>
+                      <div style={col(2)}>
+                        {rf.type === '__custom__' ? (<>
+                          <div style={lbl}>Custom type label</div>
+                          <input value={rf.customType} onChange={e => setReminderForm(f => ({ ...f, customType: e.target.value }))}
+                            placeholder="e.g. System Design Review" style={inp} />
+                        </>) : (<>
+                          <div style={lbl}>Message</div>
+                          <input value={rf.message} onChange={e => setReminderForm(f => ({ ...f, message: e.target.value }))}
+                            placeholder="Time to review system design!" style={inp} />
+                        </>)}
+                      </div>
+                    </>)}
+                  </div>
+
+                  {/* Row 3 — Fire time + Day circles */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: 20, alignItems: 'start', marginBottom: 12 }}>
+                    <div>
+                      <div style={lbl}>Fire time</div>
+                      <input type="time" value={rf.time}
+                        onChange={e => setReminderForm(f => ({ ...f, time: e.target.value }))}
+                        style={{ ...inp, width: 'auto', colorScheme: 'dark' }} />
+                    </div>
+                    <div>
+                      <div style={lbl}>Repeat on</div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {dayLabels.map((label, i) => {
+                          const d = dayValues[i];
+                          const active = rf.days.includes(d);
+                          return (
+                            <button key={i} type="button" onClick={() => toggleDay(d)} style={{
+                              width: 34, height: 34, borderRadius: '50%', fontFamily: 'inherit',
+                              background: active ? '#6366f1' : 'rgba(255,255,255,0.06)',
+                              color: active ? '#fff' : 'rgba(255,255,255,0.35)',
+                              border: active ? '1px solid #6366f1' : '1px solid rgba(255,255,255,0.1)',
+                              fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                            }}>{label}</button>
+                          );
+                        })}
+                        <span style={{ alignSelf: 'center', fontSize: 12, color: 'rgba(255,255,255,0.3)', marginLeft: 4 }}>
+                          {fmtDays(rf.days)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Row 4 — Sheet URL (LeetCode) or Link (others) */}
+                  {isLeetcode ? (
+                    <div style={{ marginBottom: 12 }}>
+                      <div style={lbl}>Tracking sheet URL (optional)</div>
+                      <input value={rf.sheet_url} onChange={e => setReminderForm(f => ({ ...f, sheet_url: e.target.value }))}
+                        placeholder="https://docs.google.com/…" style={inp} />
+                    </div>
+                  ) : (
+                    <div style={{ marginBottom: 12 }}>
+                      <div style={lbl}>Link (optional)</div>
+                      <input value={rf.url} onChange={e => setReminderForm(f => ({ ...f, url: e.target.value }))}
+                        placeholder="https://…" style={inp} />
+                    </div>
+                  )}
+
+                  {/* Toggles */}
+                  <div style={{ border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, overflow: 'hidden', marginBottom: 16 }}>
+                    {isLeetcode && (
+                      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.07)', cursor: 'pointer' }}>
+                        <div>
+                          <div style={{ fontSize: 13, color: '#e2e2e8', fontWeight: 500 }}>Pick problem via Ollama</div>
+                          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 2 }}>Uses local AI to suggest a problem from your topic</div>
+                        </div>
+                        <input type="checkbox" checked={rf.use_ollama} onChange={e => setReminderForm(f => ({ ...f, use_ollama: e.target.checked }))}
+                          style={{ width: 16, height: 16, accentColor: '#6366f1', cursor: 'pointer' }} />
+                      </label>
+                    )}
+                    <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', cursor: 'pointer' }}>
+                      <div>
+                        <div style={{ fontSize: 13, color: '#e2e2e8', fontWeight: 500 }}>Include problem link in notification</div>
+                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 2 }}>Adds an &ldquo;Open Problem&rdquo; button to the Chrome notification</div>
+                      </div>
+                      <input type="checkbox" checked={rf.include_link} onChange={e => setReminderForm(f => ({ ...f, include_link: e.target.checked }))}
+                        style={{ width: 16, height: 16, accentColor: '#6366f1', cursor: 'pointer' }} />
+                    </label>
+                  </div>
+
+                  {reminderError && <div style={{ color: '#f87171', fontSize: 12, marginBottom: 10 }}>{reminderError}</div>}
+
+                  {/* Actions */}
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginBottom: 20 }}>
+                    <button onClick={() => {
+                      setShowAddReminder(false); setEditingReminderId(null);
+                      setReminderForm(BLANK_REMINDER_FORM); setReminderError(null);
+                    }} style={{
+                      padding: '9px 18px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)',
+                      background: 'transparent', color: 'rgba(255,255,255,0.45)', fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
+                    }}>Cancel</button>
+                    <button disabled={reminderSaving || !rf.name.trim() || (rf.type === '__custom__' && !rf.customType.trim())} onClick={async () => {
+                      setReminderSaving(true); setReminderError(null);
+                      const config: Record<string, string | boolean> = isLeetcode
+                        ? {
+                            topic: rf.topic, difficulty: rf.difficulty,
+                            ...(rf.sheet_url ? { sheet_url: rf.sheet_url } : {}),
+                            use_ollama: rf.use_ollama,
+                            include_link: rf.include_link,
+                          }
+                        : {
+                            ...(rf.message ? { message: rf.message } : {}),
+                            ...(rf.url ? { url: rf.url } : {}),
+                            include_link: rf.include_link,
+                          };
+                      try {
+                        const payload = {
+                          name: rf.name.trim(), type: actualType, config,
+                          cron_expr: cronFromForm(rf.time, rf.days),
+                        };
+                        const isEditing = editingReminderId !== null;
+                        const res = await fetch(
+                          isEditing ? `${API}/reminders/${editingReminderId}` : `${API}/reminders`,
+                          {
+                            method: isEditing ? 'PATCH' : 'POST',
+                            headers: { ...HEADERS, 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload),
+                          },
+                        );
+                        if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Failed'); }
+                        fetchReminders(); setShowAddReminder(false); setEditingReminderId(null);
+                        setReminderForm(BLANK_REMINDER_FORM);
+                      } catch (e: unknown) { setReminderError(e instanceof Error ? e.message : 'Error'); }
+                      finally { setReminderSaving(false); }
+                    }} style={{
+                      padding: '9px 20px', borderRadius: 8, border: 'none',
+                      background: 'linear-gradient(135deg,#6366f1,#818cf8)',
+                      color: '#fff', fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
+                      cursor: reminderSaving || !rf.name.trim() ? 'not-allowed' : 'pointer',
+                      opacity: reminderSaving || !rf.name.trim() ? 0.5 : 1,
+                    }}>
+                      {reminderSaving ? 'Saving…' : editingReminderId ? 'Update reminder' : 'Save reminder'}
+                    </button>
+                  </div>
+
+                  {/* ── Notification preview ── */}
+                  <div>
+                    <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', color: 'rgba(255,255,255,0.25)', marginBottom: 10 }}>WHAT THE NOTIFICATION LOOKS LIKE</div>
+                    <div style={{
+                      background: 'rgba(30,30,36,0.95)', borderRadius: 12, padding: '14px 16px',
+                      border: '1px solid rgba(255,255,255,0.1)', maxWidth: 360,
+                      boxShadow: '0 4px 24px rgba(0,0,0,0.4)',
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 12 }}>
+                        <div style={{ width: 36, height: 36, borderRadius: 8, background: 'linear-gradient(135deg,#6366f1,#22d3ee)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>⚡</div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 2 }}>
+                            <span style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.5)', letterSpacing: '0.08em' }}>MOMENTUM</span>
+                            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>{fmtDisplayTime(rf.time)}</span>
+                          </div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: '#f0f0f2', marginBottom: 2 }}>{previewTitle}</div>
+                          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginBottom: rf.type === 'leetcode' ? 2 : 0 }}>{previewBody}</div>
+                          {previewSub && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{previewSub}</div>}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {isLeetcode && rf.include_link && (
+                          <div style={{ padding: '5px 10px', borderRadius: 6, background: 'rgba(99,102,241,0.2)', color: '#818cf8', fontSize: 11, fontWeight: 500 }}>Open problem</div>
+                        )}
+                        {isLeetcode && rf.sheet_url && (
+                          <div style={{ padding: '5px 10px', borderRadius: 6, background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.5)', fontSize: 11, fontWeight: 500 }}>Open sheet</div>
+                        )}
+                        {!isLeetcode && rf.url && rf.include_link && (
+                          <div style={{ padding: '5px 10px', borderRadius: 6, background: 'rgba(99,102,241,0.2)', color: '#818cf8', fontSize: 11, fontWeight: 500 }}>Open link</div>
+                        )}
+                        <div style={{ padding: '5px 10px', borderRadius: 6, background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.5)', fontSize: 11, fontWeight: 500 }}>Snooze 30m</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* ── Reminder cards ── */}
+            {reminders.length === 0 && !showAddReminder && (
+              <div style={{ textAlign: 'center', padding: '60px 0', color: 'rgba(255,255,255,0.2)', fontSize: 14 }}>
+                No reminders yet — add one to get Chrome notifications
+              </div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {reminders.map(r => {
+                const { time, days } = parseFromCron(r.cron_expr);
+                const cfgTopic = String(r.config.topic || 'arrays');
+                const cardIsLeetcode = r.type === 'leetcode';
+                const cardTypeIcon = REMINDER_TYPES.find(t => t.value === r.type)?.icon
+                  || (cardIsLeetcode ? TOPIC_EMOJI[cfgTopic] || '🧠' : '⏰');
+                const cardBadge = cardIsLeetcode ? cfgTopic.replace(/_/g, ' ') : r.type;
+                return (
+                  <div key={r.id} className="card" style={{ padding: '14px 20px', opacity: r.enabled ? 1 : 0.55 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+                          <span style={{ fontSize: 15 }}>{cardIsLeetcode ? TOPIC_EMOJI[cfgTopic] || '🧠' : cardTypeIcon}</span>
+                          <span style={{ fontSize: 14, fontWeight: 600, color: '#f0f0f2', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
+                          <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 4, background: 'rgba(99,102,241,0.15)', color: '#818cf8', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            {cardBadge}
+                          </span>
+                          {cardIsLeetcode && r.config.difficulty && String(r.config.difficulty) !== 'any' && (
+                            <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 4, background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.4)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                              {String(r.config.difficulty)}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>
+                          {fmtDays(days)} at {fmtDisplayTime(time)}
+                          {cardIsLeetcode && r.config.sheet_url && (
+                            <a href={String(r.config.sheet_url)} target="_blank" rel="noreferrer"
+                              style={{ marginLeft: 10, color: '#6366f1', textDecoration: 'none' }}>📋 Sheet</a>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                        <button onClick={() => {
+                          const { time: t, days: d } = parseFromCron(r.cron_expr);
+                          const knownTypeValues = REMINDER_TYPES.filter(x => x.value !== '__custom__').map(x => x.value);
+                          const typeVal = knownTypeValues.includes(r.type) ? r.type : '__custom__';
+                          setReminderForm({
+                            name: r.name,
+                            type: typeVal,
+                            customType: typeVal === '__custom__' ? r.type : '',
+                            topic: String(r.config.topic || 'arrays'),
+                            difficulty: String(r.config.difficulty || 'medium'),
+                            sheet_url: String(r.config.sheet_url || ''),
+                            message: String(r.config.message || ''),
+                            url: String(r.config.url || ''),
+                            time: t, days: d,
+                            use_ollama: !!r.config.use_ollama,
+                            include_link: r.config.include_link !== false,
+                          });
+                          setEditingReminderId(r.id);
+                          setShowAddReminder(false);
+                          setReminderError(null);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }} style={{
+                          padding: '5px 10px', borderRadius: 6, border: '1px solid rgba(99,102,241,0.3)',
+                          background: 'rgba(99,102,241,0.08)', color: '#818cf8',
+                          fontSize: 12, fontFamily: 'inherit', cursor: 'pointer',
+                        }}>Edit</button>
+                        <button onClick={async () => {
+                          await fetch(`${API}/reminders/${r.id}`, {
+                            method: 'PATCH', headers: { ...HEADERS, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ enabled: !r.enabled }),
+                          });
+                          fetchReminders();
+                        }} style={{
+                          padding: '5px 12px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.1)',
+                          background: r.enabled ? 'rgba(34,197,94,0.12)' : 'rgba(255,255,255,0.05)',
+                          color: r.enabled ? '#4ade80' : 'rgba(255,255,255,0.3)',
+                          fontSize: 12, fontFamily: 'inherit', cursor: 'pointer',
+                        }}>{r.enabled ? 'On' : 'Off'}</button>
+                        <button onClick={async () => {
+                          if (!confirm(`Delete "${r.name}"?`)) return;
+                          await fetch(`${API}/reminders/${r.id}`, { method: 'DELETE', headers: HEADERS });
+                          fetchReminders();
+                        }} style={{
+                          padding: '5px 10px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.2)',
+                          background: 'rgba(239,68,68,0.08)', color: '#f87171',
+                          fontSize: 12, fontFamily: 'inherit', cursor: 'pointer',
+                        }}>Delete</button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
           </div>
         )}
 

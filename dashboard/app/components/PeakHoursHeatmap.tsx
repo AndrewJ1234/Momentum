@@ -13,23 +13,23 @@ const WEEKDAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const RATING_LABELS = ['Exhausted','Low energy','Okay','Focused','Peak'];
 const RATING_EMOJIS = ['😴','😔','🙂','💪','⚡'];
 
-// Only two meaningful colors: low focus (red) and high focus (indigo)
 function focusColor(rating: number): string {
-  if (rating <= 1) return `rgba(248,113,113,${rating === 0 ? 0.5 : 0.7})`; // low
-  if (rating >= 3) return `rgba(99,102,241,${rating === 4 ? 1 : 0.65})`;   // high/peak
-  return 'rgba(255,255,255,0.08)'; // okay — barely visible
+  if (rating === 0) return '#ef4444';                 // Exhausted
+  if (rating === 1) return '#f87171';                 // Low energy
+  if (rating === 2) return 'rgba(148,163,184,0.65)';  // Okay — neutral gray
+  if (rating === 3) return '#818cf8';                 // Focused
+  return '#6366f1';                                   // Peak
 }
 
-function scoreToColor(score: number, max: number, min: number): string {
-  if (score === 0) return 'rgba(255,255,255,0.06)';
-  if (score > 0) {
-    const norm  = Math.max(0, Math.min(1, score / max));
-    const stops = ['rgba(52,211,153,0.15)','rgba(52,211,153,0.3)','rgba(52,211,153,0.55)','#34d399','#10b981'];
-    return stops[Math.min(Math.floor(norm * stops.length), stops.length - 1)];
-  }
-  const norm  = Math.max(0, Math.min(1, Math.abs(score) / Math.abs(min)));
-  const stops = ['rgba(248,113,113,0.15)','rgba(248,113,113,0.3)','rgba(248,113,113,0.55)','#f87171','#ef4444'];
-  return stops[Math.min(Math.floor(norm * stops.length), stops.length - 1)];
+// pct = productive_seconds / (productive + unproductive seconds) × 100
+// 50% = equal time on productive and unproductive (natural midpoint)
+function scoreToColor(pct: number): string {
+  if (pct <= 0)  return 'rgba(255,255,255,0.08)'; // no data (no classified events)
+  if (pct < 25)  return '#ef4444';                 // <25%: mostly unproductive
+  if (pct < 45)  return '#f87171';                 // 25-45%: below balanced
+  if (pct < 55)  return 'rgba(148,163,184,0.45)'; // ~50%: roughly balanced
+  if (pct < 75)  return '#34d399';                 // 55-75%: productive
+  return '#10b981';                                // 75%+: very productive
 }
 
 function hLabel(h: number): string {
@@ -53,11 +53,11 @@ interface AIInsight {
   peak_rating: number | null; hours_analyzed: number; reason?: string;
 }
 interface ScoreEntry {
-  period_start: string; total_score: number; total_events: number;
+  period_start: string; productivity_pct: number; total_events: number;
   productive: number; unproductive: number; neutral: number;
 }
 interface DayData {
-  date: string; score: number; productive: number; unproductive: number;
+  date: string; productivity_pct: number; productive: number; unproductive: number;
   neutral: number; total_events: number;
 }
 
@@ -126,7 +126,7 @@ function DayTip({ day, rect }: { day: DayData; rect: DOMRect }) {
         ))}
       </div>
       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', textAlign: 'right' }}>
-        score {day.score > 0 ? '+' : ''}{day.score}
+        {day.productivity_pct}% productive
       </div>
     </div>
   );
@@ -246,11 +246,9 @@ export default function PeakHoursHeatmap() {
   const dayMap: Record<string, DayData> = {};
   for (const e of scores) {
     const date = e.period_start.slice(0, 10);
-    dayMap[date] = { date, score: e.total_score, productive: e.productive, unproductive: e.unproductive, neutral: e.neutral, total_events: e.total_events };
+    dayMap[date] = { date, productivity_pct: e.productivity_pct ?? 0, productive: e.productive, unproductive: e.unproductive, neutral: e.neutral, total_events: e.total_events };
   }
-  const allDays  = Object.values(dayMap).sort((a, b) => a.date.localeCompare(b.date));
-  const maxScore = Math.max(1, ...allDays.map(d => d.score).filter(s => s > 0));
-  const minScore = Math.min(-1, ...allDays.map(d => d.score).filter(s => s < 0));
+  const allDays = Object.values(dayMap).sort((a, b) => a.date.localeCompare(b.date));
 
   // Weeks grid for activity heatmap
   const firstDate   = allDays.length > 0 ? new Date(allDays[0].date + 'T12:00:00') : new Date();
@@ -284,7 +282,7 @@ export default function PeakHoursHeatmap() {
     const fd = weeks[0].find(d => d !== null);
     if (fd) monthLabels.push({ month: MONTHS[new Date(fd + 'T12:00:00').getMonth()], col: 0 });
   }
-  const ACT_CELL = view === 'yearly' ? 11 : view === 'monthly' ? 14 : 18;
+  const ACT_CELL = view === 'yearly' ? 13 : view === 'monthly' ? 17 : 22;
   const ACT_GAP  = view === 'yearly' ? 2  : view === 'monthly' ? 3  : 4;
 
   // ── Period selector (shared) ──────────────────────────────────────────────
@@ -425,7 +423,7 @@ export default function PeakHoursHeatmap() {
       </div>
 
       {/* ── 2. Correlation + AI ───────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'start' }}>
 
         {/* Correlation */}
         <div className="card" style={{ padding: '24px' }}>
@@ -566,7 +564,7 @@ export default function PeakHoursHeatmap() {
                             onMouseLeave={day ? startHide : undefined}
                             style={{
                               width: ACT_CELL, height: ACT_CELL, borderRadius: view === 'yearly' ? 2 : 3,
-                              background: isFuture || !date ? 'transparent' : day ? scoreToColor(day.score, maxScore, minScore) : 'rgba(255,255,255,0.04)',
+                              background: isFuture || !date ? 'transparent' : day ? scoreToColor(day.productivity_pct) : 'rgba(255,255,255,0.04)',
                               border: isToday ? '1.5px solid #6366f1' : '1px solid rgba(255,255,255,0.04)',
                               cursor: day ? 'pointer' : 'default',
                               transform: dayTip?.day.date === date ? 'scale(1.35)' : 'scale(1)',
@@ -581,20 +579,21 @@ export default function PeakHoursHeatmap() {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 14, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>
-                  Less
-                  {['rgba(255,255,255,0.06)','rgba(52,211,153,0.2)','rgba(52,211,153,0.4)','#34d399','#10b981'].map(c => (
-                    <div key={c} style={{ width: 10, height: 10, borderRadius: 2, background: c, border: '1px solid rgba(255,255,255,0.06)' }} />
-                  ))}
-                  More productive
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>
+                  <div style={{ width: 11, height: 11, borderRadius: 2, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)' }} /> No data
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>
-                  Less
-                  {['rgba(255,255,255,0.06)','rgba(248,113,113,0.2)','rgba(248,113,113,0.4)','#f87171','#ef4444'].map(c => (
-                    <div key={c} style={{ width: 10, height: 10, borderRadius: 2, background: c, border: '1px solid rgba(255,255,255,0.06)' }} />
-                  ))}
-                  More unproductive
-                </div>
+                {[
+                  { color: '#ef4444', label: '<25% prod' },
+                  { color: '#f87171', label: '25–45%' },
+                  { color: 'rgba(148,163,184,0.45)', label: '~50%' },
+                  { color: '#34d399', label: '55–75%' },
+                  { color: '#10b981', label: '>75% prod' },
+                ].map(({ color, label }) => (
+                  <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>
+                    <div style={{ width: 11, height: 11, borderRadius: 2, background: color }} />
+                    {label}
+                  </div>
+                ))}
                 <div style={{ marginLeft: 'auto', fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>{allDays.length} day{allDays.length !== 1 ? 's' : ''} tracked</div>
               </div>
             </div>

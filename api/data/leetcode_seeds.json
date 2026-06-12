@@ -1,0 +1,278 @@
+{
+  "arrays": [
+    {"slug": "contains-duplicate",              "title": "Contains Duplicate",              "difficulty": "Easy"},
+    {"slug": "valid-anagram",                   "title": "Valid Anagram",                   "difficulty": "Easy"},
+    {"slug": "two-sum",                         "title": "Two Sum",                         "difficulty": "Easy"},
+    {"slug": "group-anagrams",                  "title": "Group Anagrams",                  "difficulty": "Medium"},
+    {"slug": "top-k-frequent-elements",         "title": "Top K Frequent Elements",         "difficulty": "Medium"},
+    {"slug": "product-of-array-except-self",    "title": "Product of Array Except Self",    "difficulty": "Medium"},
+    {"slug": "valid-sudoku",                    "title": "Valid Sudoku",                    "difficulty": "Medium"},
+    {"slug": "longest-consecutive-sequence",    "title": "Longest Consecutive Sequence",    "difficulty": "Medium"},
+    {"slug": "maximum-subarray",                "title": "Maximum Subarray",                "difficulty": "Medium"},
+    {"slug": "maximum-product-subarray",        "title": "Maximum Product Subarray",        "difficulty": "Medium"},
+    {"slug": "find-minimum-in-rotated-sorted-array", "title": "Find Minimum in Rotated Sorted Array", "difficulty": "Medium"},
+    {"slug": "search-in-rotated-sorted-array",  "title": "Search in Rotated Sorted Array",  "difficulty": "Medium"},
+    {"slug": "3sum",                            "title": "3Sum",                            "difficulty": "Medium"},
+    {"slug": "container-with-most-water",       "title": "Container With Most Water",       "difficulty": "Medium"},
+    {"slug": "best-time-to-buy-and-sell-stock", "title": "Best Time to Buy and Sell Stock", "difficulty": "Easy"},
+    {"slug": "trapping-rain-water",             "title": "Trapping Rain Water",             "difficulty": "Hard"},
+    {"slug": "majority-element",                "title": "Majority Element",                "difficulty": "Easy"},
+    {"slug": "rotate-array",                    "title": "Rotate Array",                    "difficulty": "Medium"},
+    {"slug": "pascal-triangle",                 "title": "Pascal's Triangle",               "difficulty": "Easy"},
+    {"slug": "spiral-matrix",                   "title": "Spiral Matrix",                   "difficulty": "Medium"}
+  ],
+
+  "two_pointers": [
+    {"slug": "valid-palindrome",                    "title": "Valid Palindrome",                    "difficulty": "Easy"},
+    {"slug": "two-sum-ii-input-array-is-sorted",    "title": "Two Sum II — Input Array Is Sorted",  "difficulty": "Medium"},
+    {"slug": "3sum",                                "title": "3Sum",                                "difficulty": "Medium"},
+    {"slug": "container-with-most-water",           "title": "Container With Most Water",           "difficulty": "Medium"},
+    {"slug": "trapping-rain-water",                 "title": "Trapping Rain Water",                 "difficulty": "Hard"},
+    {"slug": "sort-colors",                         "title": "Sort Colors",                         "difficulty": "Medium"},
+    {"slug": "remove-duplicates-from-sorted-array", "title": "Remove Duplicates from Sorted Array", "difficulty": "Easy"},
+    {"slug": "merge-sorted-array",                  "title": "Merge Sorted Array",                  "difficulty": "Easy"},
+    {"slug": "squares-of-a-sorted-array",           "title": "Squares of a Sorted Array",           "difficulty": "Easy"},
+    {"slug": "4sum",                                "title": "4Sum",                                "difficulty": "Medium"}
+  ],
+
+  "sliding_window": [
+    {"slug": "best-time-to-buy-and-sell-stock",          "title": "Best Time to Buy and Sell Stock",          "difficulty": "Easy"},
+    {"slug": "longest-substring-without-repeating-characters", "title": "Longest Substring Without Repeating Characters", "difficulty": "Medium"},
+    {"slug": "longest-repeating-character-replacement",  "title": "Longest Repeating Character Replacement",  "difficulty": "Medium"},
+    {"slug": "permutation-in-string",                    "title": "Permutation in String",                    "difficulty": "Medium"},
+    {"slug": "minimum-window-substring",                 "title": "Minimum Window Substring",                 "difficulty": "Hard"},
+    {"slug": "sliding-window-maximum",                   "title": "Sliding Window Maximum",                   "difficulty": "Hard"},
+    {"slug": "minimum-size-subarray-sum",                "title": "Minimum Size Subarray Sum",                "difficulty": "Medium"},
+    {"slug": "longest-subarray-of-1s-after-deleting-one-element", "title": "Longest Subarray of 1s After Deleting One Element", "difficulty": "Medium"},
+    {"slug": "max-consecutive-ones-iii",                 "title": "Max Consecutive Ones III",                 "difficulty": "Medium"},
+    {"slug": "fruit-into-baskets",                       "title": "Fruit Into Baskets",                       "difficulty": "Medium"}
+  ],
+
+  "stack": [
+    {"slug": "valid-parentheses",                   "title": "Valid Parentheses",                   "difficulty": "Easy"},
+    {"slug": "min-stack",                           "title": "Min Stack",                           "difficulty": "Medium"},
+    {"slug": "evaluate-reverse-polish-notation",    "title": "Evaluate Reverse Polish Notation",    "difficulty": "Medium"},
+    {"slug": "generate-parentheses",                "title": "Generate Parentheses",                "difficulty": "Medium"},
+    {"slug": "daily-temperatures",                  "title": "Daily Temperatures",                  "difficulty": "Medium"},
+    {"slug": "car-fleet",                           "title": "Car Fleet",                           "difficulty": "Medium"},
+    {"slug": "largest-rectangle-in-histogram",      "title": "Largest Rectangle in Histogram",      "difficulty": "Hard"},
+    {"slug": "decode-string",                       "title": "Decode String",                       "difficulty": "Medium"},
+    {"slug": "asteroid-collision",                  "title": "Asteroid Collision",                  "difficulty": "Medium"},
+    {"slug": "remove-k-digits",                     "title": "Remove K Digits",                     "difficulty": "Medium"}
+  ],
+
+  "binary_search": [
+    {"slug": "binary-search",                           "title": "Binary Search",                           "difficulty": "Easy"},
+    {"slug": "search-a-2d-matrix",                      "title": "Search a 2D Matrix",                      "difficulty": "Medium"},
+    {"slug": "koko-eating-bananas",                     "title": "Koko Eating Bananas",                     "difficulty": "Medium"},
+    {"slug": "find-minimum-in-rotated-sorted-array",    "title": "Find Minimum in Rotated Sorted Array",    "difficulty": "Medium"},
+    {"slug": "search-in-rotated-sorted-array",          "title": "Search in Rotated Sorted Array",          "difficulty": "Medium"},
+    {"slug": "time-based-key-value-store",              "title": "Time Based Key-Value Store",              "difficulty": "Medium"},
+    {"slug": "median-of-two-sorted-arrays",             "title": "Median of Two Sorted Arrays",             "difficulty": "Hard"},
+    {"slug": "find-peak-element",                       "title": "Find Peak Element",                       "difficulty": "Medium"},
+    {"slug": "first-bad-version",                       "title": "First Bad Version",                       "difficulty": "Easy"},
+    {"slug": "capacity-to-ship-packages-within-d-days", "title": "Capacity to Ship Packages Within D Days", "difficulty": "Medium"},
+    {"slug": "split-array-largest-sum",                 "title": "Split Array Largest Sum",                 "difficulty": "Hard"},
+    {"slug": "minimum-number-of-days-to-make-m-bouquets", "title": "Minimum Number of Days to Make m Bouquets", "difficulty": "Medium"}
+  ],
+
+  "linked_lists": [
+    {"slug": "reverse-linked-list",                      "title": "Reverse Linked List",                      "difficulty": "Easy"},
+    {"slug": "merge-two-sorted-lists",                   "title": "Merge Two Sorted Lists",                   "difficulty": "Easy"},
+    {"slug": "reorder-list",                             "title": "Reorder List",                             "difficulty": "Medium"},
+    {"slug": "remove-nth-node-from-end-of-list",         "title": "Remove Nth Node From End of List",         "difficulty": "Medium"},
+    {"slug": "copy-list-with-random-pointer",            "title": "Copy List With Random Pointer",            "difficulty": "Medium"},
+    {"slug": "add-two-numbers",                          "title": "Add Two Numbers",                          "difficulty": "Medium"},
+    {"slug": "linked-list-cycle",                        "title": "Linked List Cycle",                        "difficulty": "Easy"},
+    {"slug": "find-the-duplicate-number",                "title": "Find the Duplicate Number",                "difficulty": "Medium"},
+    {"slug": "lru-cache",                                "title": "LRU Cache",                                "difficulty": "Medium"},
+    {"slug": "merge-k-sorted-lists",                     "title": "Merge K Sorted Lists",                     "difficulty": "Hard"},
+    {"slug": "reverse-nodes-in-k-group",                 "title": "Reverse Nodes in k-Group",                 "difficulty": "Hard"},
+    {"slug": "middle-of-the-linked-list",                "title": "Middle of the Linked List",                "difficulty": "Easy"},
+    {"slug": "sort-list",                                "title": "Sort List",                                "difficulty": "Medium"},
+    {"slug": "intersection-of-two-linked-lists",         "title": "Intersection of Two Linked Lists",         "difficulty": "Easy"}
+  ],
+
+  "trees": [
+    {"slug": "invert-binary-tree",                              "title": "Invert Binary Tree",                              "difficulty": "Easy"},
+    {"slug": "maximum-depth-of-binary-tree",                    "title": "Maximum Depth of Binary Tree",                    "difficulty": "Easy"},
+    {"slug": "diameter-of-binary-tree",                         "title": "Diameter of Binary Tree",                         "difficulty": "Easy"},
+    {"slug": "balanced-binary-tree",                            "title": "Balanced Binary Tree",                            "difficulty": "Easy"},
+    {"slug": "same-tree",                                       "title": "Same Tree",                                       "difficulty": "Easy"},
+    {"slug": "subtree-of-another-tree",                         "title": "Subtree of Another Tree",                         "difficulty": "Easy"},
+    {"slug": "lowest-common-ancestor-of-a-binary-search-tree",  "title": "Lowest Common Ancestor of a BST",                 "difficulty": "Medium"},
+    {"slug": "binary-tree-level-order-traversal",               "title": "Binary Tree Level Order Traversal",               "difficulty": "Medium"},
+    {"slug": "binary-tree-right-side-view",                     "title": "Binary Tree Right Side View",                     "difficulty": "Medium"},
+    {"slug": "count-good-nodes-in-binary-tree",                 "title": "Count Good Nodes In Binary Tree",                 "difficulty": "Medium"},
+    {"slug": "validate-binary-search-tree",                     "title": "Validate Binary Search Tree",                     "difficulty": "Medium"},
+    {"slug": "kth-smallest-element-in-a-bst",                   "title": "Kth Smallest Element in a BST",                   "difficulty": "Medium"},
+    {"slug": "construct-binary-tree-from-preorder-and-inorder-traversal", "title": "Construct Binary Tree from Preorder and Inorder Traversal", "difficulty": "Medium"},
+    {"slug": "binary-tree-maximum-path-sum",                    "title": "Binary Tree Maximum Path Sum",                    "difficulty": "Hard"},
+    {"slug": "serialize-and-deserialize-binary-tree",           "title": "Serialize and Deserialize Binary Tree",           "difficulty": "Hard"},
+    {"slug": "binary-tree-zigzag-level-order-traversal",        "title": "Binary Tree Zigzag Level Order Traversal",        "difficulty": "Medium"},
+    {"slug": "path-sum-ii",                                     "title": "Path Sum II",                                     "difficulty": "Medium"},
+    {"slug": "lowest-common-ancestor-of-a-binary-tree",         "title": "Lowest Common Ancestor of a Binary Tree",         "difficulty": "Medium"},
+    {"slug": "flatten-binary-tree-to-linked-list",              "title": "Flatten Binary Tree to Linked List",              "difficulty": "Medium"}
+  ],
+
+  "tries": [
+    {"slug": "implement-trie-prefix-tree",                 "title": "Implement Trie (Prefix Tree)",                "difficulty": "Medium"},
+    {"slug": "design-add-and-search-words-data-structure", "title": "Design Add and Search Words Data Structure",  "difficulty": "Medium"},
+    {"slug": "word-search-ii",                             "title": "Word Search II",                              "difficulty": "Hard"},
+    {"slug": "replace-words",                              "title": "Replace Words",                               "difficulty": "Medium"},
+    {"slug": "map-sum-pairs",                              "title": "Map Sum Pairs",                               "difficulty": "Medium"}
+  ],
+
+  "heaps": [
+    {"slug": "kth-largest-element-in-a-stream",   "title": "Kth Largest Element in a Stream",   "difficulty": "Easy"},
+    {"slug": "last-stone-weight",                 "title": "Last Stone Weight",                 "difficulty": "Easy"},
+    {"slug": "k-closest-points-to-origin",        "title": "K Closest Points to Origin",        "difficulty": "Medium"},
+    {"slug": "kth-largest-element-in-an-array",   "title": "Kth Largest Element in an Array",   "difficulty": "Medium"},
+    {"slug": "task-scheduler",                    "title": "Task Scheduler",                    "difficulty": "Medium"},
+    {"slug": "design-twitter",                    "title": "Design Twitter",                    "difficulty": "Medium"},
+    {"slug": "find-median-from-data-stream",       "title": "Find Median from Data Stream",       "difficulty": "Hard"},
+    {"slug": "reorganize-string",                 "title": "Reorganize String",                 "difficulty": "Medium"},
+    {"slug": "top-k-frequent-words",              "title": "Top K Frequent Words",              "difficulty": "Medium"},
+    {"slug": "smallest-range-covering-elements-from-k-lists", "title": "Smallest Range Covering Elements from K Lists", "difficulty": "Hard"}
+  ],
+
+  "backtracking": [
+    {"slug": "subsets",                        "title": "Subsets",                        "difficulty": "Medium"},
+    {"slug": "combination-sum",                "title": "Combination Sum",                "difficulty": "Medium"},
+    {"slug": "permutations",                   "title": "Permutations",                   "difficulty": "Medium"},
+    {"slug": "subsets-ii",                     "title": "Subsets II",                     "difficulty": "Medium"},
+    {"slug": "combination-sum-ii",             "title": "Combination Sum II",             "difficulty": "Medium"},
+    {"slug": "word-search",                    "title": "Word Search",                    "difficulty": "Medium"},
+    {"slug": "palindrome-partitioning",        "title": "Palindrome Partitioning",        "difficulty": "Medium"},
+    {"slug": "letter-combinations-of-a-phone-number", "title": "Letter Combinations of a Phone Number", "difficulty": "Medium"},
+    {"slug": "n-queens",                       "title": "N-Queens",                       "difficulty": "Hard"},
+    {"slug": "sudoku-solver",                  "title": "Sudoku Solver",                  "difficulty": "Hard"},
+    {"slug": "combination-sum-iii",            "title": "Combination Sum III",            "difficulty": "Medium"},
+    {"slug": "restore-ip-addresses",           "title": "Restore IP Addresses",           "difficulty": "Medium"}
+  ],
+
+  "graphs": [
+    {"slug": "number-of-islands",                "title": "Number of Islands",                "difficulty": "Medium"},
+    {"slug": "clone-graph",                      "title": "Clone Graph",                      "difficulty": "Medium"},
+    {"slug": "max-area-of-island",               "title": "Max Area of Island",               "difficulty": "Medium"},
+    {"slug": "pacific-atlantic-water-flow",      "title": "Pacific Atlantic Water Flow",      "difficulty": "Medium"},
+    {"slug": "surrounded-regions",               "title": "Surrounded Regions",               "difficulty": "Medium"},
+    {"slug": "rotting-oranges",                  "title": "Rotting Oranges",                  "difficulty": "Medium"},
+    {"slug": "course-schedule",                  "title": "Course Schedule",                  "difficulty": "Medium"},
+    {"slug": "course-schedule-ii",               "title": "Course Schedule II",               "difficulty": "Medium"},
+    {"slug": "redundant-connection",             "title": "Redundant Connection",             "difficulty": "Medium"},
+    {"slug": "word-ladder",                      "title": "Word Ladder",                      "difficulty": "Hard"},
+    {"slug": "number-of-provinces",              "title": "Number of Provinces",              "difficulty": "Medium"},
+    {"slug": "01-matrix",                        "title": "01 Matrix",                        "difficulty": "Medium"},
+    {"slug": "shortest-path-in-binary-matrix",   "title": "Shortest Path in Binary Matrix",   "difficulty": "Medium"},
+    {"slug": "find-if-path-exists-in-graph",     "title": "Find if Path Exists in Graph",     "difficulty": "Easy"},
+    {"slug": "keys-and-rooms",                   "title": "Keys and Rooms",                   "difficulty": "Medium"}
+  ],
+
+  "advanced_graphs": [
+    {"slug": "reconstruct-itinerary",              "title": "Reconstruct Itinerary",              "difficulty": "Hard"},
+    {"slug": "min-cost-to-connect-all-points",     "title": "Min Cost to Connect All Points",     "difficulty": "Medium"},
+    {"slug": "network-delay-time",                 "title": "Network Delay Time",                 "difficulty": "Medium"},
+    {"slug": "swim-in-rising-water",               "title": "Swim in Rising Water",               "difficulty": "Hard"},
+    {"slug": "cheapest-flights-within-k-stops",    "title": "Cheapest Flights Within K Stops",    "difficulty": "Medium"},
+    {"slug": "path-with-minimum-effort",           "title": "Path With Minimum Effort",           "difficulty": "Medium"},
+    {"slug": "critical-connections-in-a-network",  "title": "Critical Connections in a Network",  "difficulty": "Hard"},
+    {"slug": "find-the-city-with-the-smallest-number-of-neighbors-at-a-threshold-distance", "title": "City With Smallest Number of Neighbors at Threshold Distance", "difficulty": "Medium"}
+  ],
+
+  "dynamic_programming": [
+    {"slug": "climbing-stairs",                         "title": "Climbing Stairs",                         "difficulty": "Easy"},
+    {"slug": "min-cost-climbing-stairs",                "title": "Min Cost Climbing Stairs",                "difficulty": "Easy"},
+    {"slug": "house-robber",                            "title": "House Robber",                            "difficulty": "Medium"},
+    {"slug": "house-robber-ii",                         "title": "House Robber II",                         "difficulty": "Medium"},
+    {"slug": "longest-palindromic-substring",           "title": "Longest Palindromic Substring",           "difficulty": "Medium"},
+    {"slug": "palindromic-substrings",                  "title": "Palindromic Substrings",                  "difficulty": "Medium"},
+    {"slug": "decode-ways",                             "title": "Decode Ways",                             "difficulty": "Medium"},
+    {"slug": "coin-change",                             "title": "Coin Change",                             "difficulty": "Medium"},
+    {"slug": "word-break",                              "title": "Word Break",                              "difficulty": "Medium"},
+    {"slug": "longest-increasing-subsequence",          "title": "Longest Increasing Subsequence",          "difficulty": "Medium"},
+    {"slug": "partition-equal-subset-sum",              "title": "Partition Equal Subset Sum",              "difficulty": "Medium"},
+    {"slug": "unique-paths",                            "title": "Unique Paths",                            "difficulty": "Medium"},
+    {"slug": "longest-common-subsequence",              "title": "Longest Common Subsequence",              "difficulty": "Medium"},
+    {"slug": "best-time-to-buy-and-sell-stock-with-cooldown", "title": "Buy/Sell Stock with Cooldown",      "difficulty": "Medium"},
+    {"slug": "coin-change-ii",                          "title": "Coin Change II",                          "difficulty": "Medium"},
+    {"slug": "target-sum",                              "title": "Target Sum",                              "difficulty": "Medium"},
+    {"slug": "interleaving-string",                     "title": "Interleaving String",                     "difficulty": "Medium"},
+    {"slug": "longest-increasing-path-in-a-matrix",     "title": "Longest Increasing Path in a Matrix",     "difficulty": "Hard"},
+    {"slug": "distinct-subsequences",                   "title": "Distinct Subsequences",                   "difficulty": "Hard"},
+    {"slug": "edit-distance",                           "title": "Edit Distance",                           "difficulty": "Medium"},
+    {"slug": "burst-balloons",                          "title": "Burst Balloons",                          "difficulty": "Hard"},
+    {"slug": "regular-expression-matching",             "title": "Regular Expression Matching",             "difficulty": "Hard"},
+    {"slug": "maximum-profit-in-job-scheduling",        "title": "Maximum Profit in Job Scheduling",        "difficulty": "Hard"},
+    {"slug": "triangle",                                "title": "Triangle",                                "difficulty": "Medium"},
+    {"slug": "jump-game-vii",                           "title": "Jump Game VII",                           "difficulty": "Medium"}
+  ],
+
+  "greedy": [
+    {"slug": "jump-game",                    "title": "Jump Game",                    "difficulty": "Medium"},
+    {"slug": "jump-game-ii",                 "title": "Jump Game II",                 "difficulty": "Medium"},
+    {"slug": "gas-station",                  "title": "Gas Station",                  "difficulty": "Medium"},
+    {"slug": "hand-of-straights",            "title": "Hand of Straights",            "difficulty": "Medium"},
+    {"slug": "partition-labels",             "title": "Partition Labels",             "difficulty": "Medium"},
+    {"slug": "valid-parenthesis-string",     "title": "Valid Parenthesis String",     "difficulty": "Medium"},
+    {"slug": "candy",                        "title": "Candy",                        "difficulty": "Hard"},
+    {"slug": "assign-cookies",               "title": "Assign Cookies",               "difficulty": "Easy"},
+    {"slug": "boats-to-save-people",         "title": "Boats to Save People",         "difficulty": "Medium"},
+    {"slug": "minimum-number-of-arrows-to-burst-balloons", "title": "Minimum Arrows to Burst Balloons", "difficulty": "Medium"},
+    {"slug": "lemonade-change",              "title": "Lemonade Change",              "difficulty": "Easy"},
+    {"slug": "task-scheduler",               "title": "Task Scheduler",               "difficulty": "Medium"}
+  ],
+
+  "intervals": [
+    {"slug": "insert-interval",                       "title": "Insert Interval",                       "difficulty": "Medium"},
+    {"slug": "merge-intervals",                       "title": "Merge Intervals",                       "difficulty": "Medium"},
+    {"slug": "non-overlapping-intervals",             "title": "Non Overlapping Intervals",             "difficulty": "Medium"},
+    {"slug": "minimum-interval-to-include-each-query","title": "Minimum Interval to Include Each Query","difficulty": "Hard"},
+    {"slug": "remove-covered-intervals",              "title": "Remove Covered Intervals",              "difficulty": "Medium"},
+    {"slug": "interval-list-intersections",           "title": "Interval List Intersections",           "difficulty": "Medium"},
+    {"slug": "car-pooling",                           "title": "Car Pooling",                           "difficulty": "Medium"}
+  ],
+
+  "math": [
+    {"slug": "rotate-image",                   "title": "Rotate Image",                   "difficulty": "Medium"},
+    {"slug": "set-matrix-zeroes",              "title": "Set Matrix Zeroes",              "difficulty": "Medium"},
+    {"slug": "happy-number",                   "title": "Happy Number",                   "difficulty": "Easy"},
+    {"slug": "plus-one",                       "title": "Plus One",                       "difficulty": "Easy"},
+    {"slug": "powx-n",                         "title": "Pow(x, n)",                      "difficulty": "Medium"},
+    {"slug": "multiply-strings",               "title": "Multiply Strings",               "difficulty": "Medium"},
+    {"slug": "integer-to-roman",               "title": "Integer to Roman",               "difficulty": "Medium"},
+    {"slug": "roman-to-integer",               "title": "Roman to Integer",               "difficulty": "Easy"},
+    {"slug": "count-primes",                   "title": "Count Primes",                   "difficulty": "Medium"},
+    {"slug": "excel-sheet-column-title",       "title": "Excel Sheet Column Title",       "difficulty": "Easy"}
+  ],
+
+  "bit_manipulation": [
+    {"slug": "single-number",               "title": "Single Number",               "difficulty": "Easy"},
+    {"slug": "number-of-1-bits",            "title": "Number of 1 Bits",            "difficulty": "Easy"},
+    {"slug": "counting-bits",               "title": "Counting Bits",               "difficulty": "Easy"},
+    {"slug": "reverse-bits",                "title": "Reverse Bits",                "difficulty": "Easy"},
+    {"slug": "missing-number",              "title": "Missing Number",              "difficulty": "Easy"},
+    {"slug": "sum-of-two-integers",         "title": "Sum of Two Integers",         "difficulty": "Medium"},
+    {"slug": "reverse-integer",             "title": "Reverse Integer",             "difficulty": "Medium"},
+    {"slug": "single-number-iii",           "title": "Single Number III",           "difficulty": "Medium"},
+    {"slug": "bitwise-and-of-numbers-range","title": "Bitwise AND of Numbers Range","difficulty": "Medium"},
+    {"slug": "maximum-xor-of-two-numbers-in-an-array", "title": "Maximum XOR of Two Numbers in an Array", "difficulty": "Medium"}
+  ],
+
+  "strings": [
+    {"slug": "longest-common-prefix",                     "title": "Longest Common Prefix",                     "difficulty": "Easy"},
+    {"slug": "reverse-words-in-a-string",                 "title": "Reverse Words in a String",                 "difficulty": "Medium"},
+    {"slug": "longest-substring-without-repeating-characters", "title": "Longest Substring Without Repeating Characters", "difficulty": "Medium"},
+    {"slug": "longest-palindromic-substring",             "title": "Longest Palindromic Substring",             "difficulty": "Medium"},
+    {"slug": "string-to-integer-atoi",                    "title": "String to Integer (atoi)",                  "difficulty": "Medium"},
+    {"slug": "zigzag-conversion",                         "title": "Zigzag Conversion",                         "difficulty": "Medium"},
+    {"slug": "minimum-window-substring",                  "title": "Minimum Window Substring",                  "difficulty": "Hard"},
+    {"slug": "text-justification",                        "title": "Text Justification",                        "difficulty": "Hard"},
+    {"slug": "find-all-anagrams-in-a-string",             "title": "Find All Anagrams in a String",             "difficulty": "Medium"},
+    {"slug": "decode-string",                             "title": "Decode String",                             "difficulty": "Medium"},
+    {"slug": "valid-anagram",                             "title": "Valid Anagram",                             "difficulty": "Easy"},
+    {"slug": "valid-palindrome",                          "title": "Valid Palindrome",                          "difficulty": "Easy"},
+    {"slug": "longest-common-subsequence",                "title": "Longest Common Subsequence",                "difficulty": "Medium"},
+    {"slug": "isomorphic-strings",                        "title": "Isomorphic Strings",                        "difficulty": "Easy"}
+  ]
+}
