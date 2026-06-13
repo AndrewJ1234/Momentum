@@ -370,6 +370,7 @@ chrome.runtime.onStartup.addListener(() => {
   setupAlarms();
   refreshGoalStatus();
   restoreReminderEnforcement();
+  restoreLeetcodeTracking();
 });
 
 chrome.alarms.onAlarm.addListener(async alarm => {
@@ -401,6 +402,11 @@ chrome.alarms.onAlarm.addListener(async alarm => {
       showReminderNotification({ ...item, _enforced: true });
       showReminderOverlay({ ...item, _enforced: true });
     }
+  }
+  // Leetcode time-tracking tick — accumulate active time and auto-complete on threshold
+  if (alarm.name.startsWith('lc_track_')) {
+    const logId = alarm.name.slice('lc_track_'.length);
+    tickLeetcodeTracking(logId);
   }
 });
 
@@ -495,9 +501,10 @@ function startReminderEnforcement(item) {
 }
 
 async function completeReminder(logId) {
-  // Remove persistent tracking and enforcement alarm
-  await chrome.storage.local.remove(`active_reminder_${logId}`);
+  // Remove persistent tracking, enforcement alarm, and any LC tracking session
+  await chrome.storage.local.remove([`active_reminder_${logId}`, `lc_session_${logId}`]);
   chrome.alarms.clear(`enforce_reminder_${logId}`);
+  chrome.alarms.clear(`lc_track_${logId}`);
 
   // Dismiss Chrome notification if still visible
   const notifId = `reminder_${logId}`;
@@ -548,11 +555,14 @@ function showReminderNotification(item) {
 
   pendingNotifications[notifId] = { ...item, snoozeIndex, doneIndex };
 
+  const lcTracked = item._lc_minutes_done !== undefined;
   const title = item.type === 'leetcode'
-    ? `🧠 ${item.name}`
+    ? (lcTracked ? `🧠 Back to it — ${item.name}` : `🧠 ${item.name}`)
     : enforced ? `⏰ Still pending — ${item.name}` : `⏰ ${item.name}`;
   const message = item.type === 'leetcode'
-    ? (item.problem_title || 'A new problem is ready for you')
+    ? lcTracked
+        ? `${item._lc_minutes_done} min done • ${item._lc_minutes_left} more min needed on LeetCode`
+        : (item.problem_title || 'A new problem is ready for you')
     : (item.message || item.name);
 
   chrome.notifications.create(notifId, {
@@ -596,6 +606,7 @@ chrome.notifications.onButtonClicked.addListener((notifId, buttonIndex) => {
     if (buttonIndex === 0 && item.problem_url) {
       urlToOpen = item.problem_url;
       markReminderOpened(item.log_id);
+      startLeetcodeTracking(item); // switch to active time tracking
     } else if (buttonIndex === 1 && item.sheet_url) {
       urlToOpen = item.sheet_url;
     }
@@ -607,7 +618,7 @@ chrome.notifications.onButtonClicked.addListener((notifId, buttonIndex) => {
   }
 
   if (urlToOpen) chrome.tabs.create({ url: urlToOpen });
-  // Dismiss the notification but keep enforcement alarm running
+  // Dismiss the notification but keep enforcement/LC tracking running
   chrome.notifications.clear(notifId);
   delete pendingNotifications[notifId];
 });
@@ -646,6 +657,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === 'reminder-open') {
     markReminderOpened(msg.logId);
     if (msg.url) chrome.tabs.create({ url: msg.url });
+    if (msg.isLeetcode && msg.item) startLeetcodeTracking(msg.item);
     return;
   }
   if (msg.action === 'reminder-open-sheet') {
@@ -663,4 +675,108 @@ async function markReminderOpened(logId) {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${token}` }
   }).catch(() => {});
+}
+
+// ── LeetCode time tracking ────────────────────────────────────────────────────
+
+const LC_THRESHOLD_MS    = 20 * 60 * 1000; // 20 active minutes on leetcode.com
+const LC_IDLE_TIMEOUT_MS =  5 * 60 * 1000; // 5 min away from site triggers re-notification
+const LC_TICK_MS         =      60 * 1000; // 1-minute tick
+
+function isLeetcodeDomain(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    return host === 'leetcode.com' || host.endsWith('.leetcode.com');
+  } catch { return false; }
+}
+
+async function startLeetcodeTracking(item) {
+  const sessionKey = `lc_session_${item.log_id}`;
+  const existing   = await chrome.storage.local.get(sessionKey);
+  if (existing[sessionKey]) return; // already tracking this reminder
+
+  // Stop the periodic enforcement alarm — LC tracking handles re-notification now
+  chrome.alarms.clear(`enforce_reminder_${item.log_id}`);
+
+  await chrome.storage.local.set({
+    [sessionKey]: {
+      log_id:         item.log_id,
+      item,
+      accumulated_ms: 0,
+      last_on_lc:     Date.now(), // optimistic: assume they go there immediately
+      last_refired:   0,          // timestamp of last re-notification so we don't spam
+    }
+  });
+  chrome.alarms.create(`lc_track_${item.log_id}`, { periodInMinutes: 1 });
+  console.log('[Momentum] LC tracking started for:', item.log_id);
+}
+
+async function tickLeetcodeTracking(logId) {
+  const sessionKey = `lc_session_${logId}`;
+  const data       = await chrome.storage.local.get(sessionKey);
+  const session    = data[sessionKey];
+  if (!session) return;
+
+  // Check whether the active tab is on leetcode.com
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tab  = tabs[0];
+  const onLC = tab?.url ? isLeetcodeDomain(tab.url) : false;
+  const now  = Date.now();
+
+  if (onLC) {
+    // Only count time when the user is actually active (not idle)
+    const idleState = await new Promise(r => chrome.idle.queryState(60, r));
+    if (idleState === 'active') {
+      session.accumulated_ms += LC_TICK_MS;
+      session.last_on_lc      = now;
+    }
+  }
+
+  // Auto-complete once enough active time is logged
+  if (session.accumulated_ms >= LC_THRESHOLD_MS) {
+    await chrome.storage.local.remove(sessionKey);
+    chrome.alarms.clear(`lc_track_${logId}`);
+    completeReminder(logId);
+    console.log('[Momentum] LC tracking: threshold met, auto-completing', logId);
+    return;
+  }
+
+  // Persist updated session
+  await chrome.storage.local.set({ [sessionKey]: session });
+
+  // Re-notify if the user has been away from leetcode.com longer than the idle timeout
+  // and we haven't already re-notified in the past 10 minutes (avoid notification storms)
+  const offSiteMs         = now - session.last_on_lc;
+  const timeSinceRefire   = now - (session.last_refired || 0);
+  const shouldRefire      = !onLC && offSiteMs > LC_IDLE_TIMEOUT_MS && timeSinceRefire > 10 * 60 * 1000;
+
+  if (shouldRefire) {
+    session.last_refired = now;
+    await chrome.storage.local.set({ [sessionKey]: session });
+
+    const minutesDone = Math.round(session.accumulated_ms / 60000);
+    const minutesLeft = Math.ceil((LC_THRESHOLD_MS - session.accumulated_ms) / 60000);
+    const reFireItem  = {
+      ...session.item,
+      _enforced:        true,
+      _lc_minutes_done: minutesDone,
+      _lc_minutes_left: minutesLeft,
+    };
+    showReminderNotification(reFireItem);
+    showReminderOverlay(reFireItem);
+    console.log('[Momentum] LC: away too long — re-firing. Done:', minutesDone, 'min, left:', minutesLeft, 'min');
+  }
+}
+
+// Re-create LC tracking alarms after service-worker restart
+async function restoreLeetcodeTracking() {
+  const all = await chrome.storage.local.get(null);
+  for (const [key, session] of Object.entries(all)) {
+    if (!key.startsWith('lc_session_')) continue;
+    const alarmName = `lc_track_${session.log_id}`;
+    chrome.alarms.get(alarmName, existing => {
+      if (!existing) chrome.alarms.create(alarmName, { periodInMinutes: 1 });
+    });
+    console.log('[Momentum] Restored LC tracking for:', session.log_id);
+  }
 }

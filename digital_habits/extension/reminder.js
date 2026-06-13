@@ -1,8 +1,6 @@
 // reminder.js — runs inside the reminder.html iframe overlay
 
-const API_URL = 'http://127.0.0.1:8000';
-
-let currentItem = null;
+const LC_THRESHOLD_MIN = 20; // keep in sync with background.js
 
 function closeOverlay() {
   if (window.parent !== window) {
@@ -17,47 +15,80 @@ function showSuccess() {
   setTimeout(() => closeOverlay(), 1800);
 }
 
-async function getToken() {
-  const { momentum_token } = await chrome.storage.local.get('momentum_token');
-  return momentum_token || null;
-}
-
 function render(item) {
-  currentItem = item;
+  const isLeetcode  = item.type === 'leetcode';
+  const lcTracked   = item._lc_minutes_done !== undefined;
+  const minutesDone = item._lc_minutes_done ?? 0;
+  const minutesLeft = item._lc_minutes_left ?? LC_THRESHOLD_MIN;
 
-  const isLeetcode = item.type === 'leetcode';
   document.getElementById('icon').className = 'icon' + (isLeetcode ? ' leetcode' : '');
   document.getElementById('icon').textContent = isLeetcode ? '🧠' : '⏰';
   document.getElementById('name').textContent = item.name;
-  document.getElementById('message').textContent = isLeetcode
-    ? (item.problem_title || 'A new problem is ready for you')
-    : (item.message || item.name);
 
-  // Show enforce badge if this is a re-notification
-  if (item._enforced) {
-    document.getElementById('enforce-badge').classList.add('visible');
+  // Message: show LC progress if this is a re-notification during tracking
+  if (lcTracked) {
+    document.getElementById('message').textContent =
+      `${minutesDone} min logged on LeetCode — ${minutesLeft} more to go`;
+  } else {
+    document.getElementById('message').textContent = isLeetcode
+      ? (item.problem_title || 'A new problem is ready for you')
+      : (item.message || item.name);
   }
 
-  // Set up open button(s)
-  const openRow = document.getElementById('open-row');
-  const openBtn = document.getElementById('open-btn');
+  // Enforce badge
+  const badge = document.getElementById('enforce-badge');
+  if (item._enforced || lcTracked) {
+    badge.classList.add('visible');
+    if (lcTracked) {
+      badge.textContent = `⏱ ${minutesLeft} min of focus still needed`;
+    }
+  }
+
+  // LC progress bar
+  if (isLeetcode) {
+    const progressWrap = document.getElementById('progress-wrap');
+    const progressFill = document.getElementById('progress-fill');
+    const progressLabel = document.getElementById('progress-label');
+    if (progressWrap) {
+      progressWrap.style.display = 'block';
+      const pct = Math.min(100, Math.round((minutesDone / LC_THRESHOLD_MIN) * 100));
+      progressFill.style.width = pct + '%';
+      progressLabel.textContent = `${minutesDone} / ${LC_THRESHOLD_MIN} min`;
+    }
+  }
+
+  // Open button(s)
+  const openRow  = document.getElementById('open-row');
+  const openBtn  = document.getElementById('open-btn');
   const primaryUrl = isLeetcode ? item.problem_url : item.url;
 
   if (primaryUrl) {
     openRow.style.display = 'flex';
     openBtn.textContent = isLeetcode ? 'Open Problem' : 'Open Link';
-    openBtn.addEventListener('click', async () => {
-      chrome.runtime.sendMessage({ action: 'reminder-open', logId: item.log_id, url: primaryUrl });
-      // Keep overlay open — user still needs to mark done
+    openBtn.addEventListener('click', () => {
+      chrome.runtime.sendMessage({
+        action:     'reminder-open',
+        logId:      item.log_id,
+        url:        primaryUrl,
+        isLeetcode: isLeetcode,
+        item,
+      });
+      if (isLeetcode) {
+        // Update badge to show tracking started
+        badge.classList.add('visible');
+        badge.textContent = '⏱ Tracking your time on LeetCode…';
+        openBtn.textContent = 'Opened ✓';
+        openBtn.disabled = true;
+        openBtn.style.opacity = '0.5';
+      }
     });
   }
 
-  // Sheet URL for leetcode (second open button)
+  // Sheet URL for leetcode
   if (isLeetcode && item.sheet_url) {
     const sheetBtn = document.createElement('button');
     sheetBtn.className = 'btn btn-open';
-    sheetBtn.style.background = '#8b5cf6';
-    sheetBtn.style.borderColor = '#8b5cf6';
+    sheetBtn.style.cssText = 'background:#8b5cf6;border-color:#8b5cf6;flex:1';
     sheetBtn.textContent = 'Open Sheet';
     sheetBtn.addEventListener('click', () => {
       chrome.runtime.sendMessage({ action: 'reminder-open-sheet', logId: item.log_id, url: item.sheet_url });
@@ -66,7 +97,7 @@ function render(item) {
     openRow.appendChild(sheetBtn);
   }
 
-  document.getElementById('done-btn').addEventListener('click', async () => {
+  document.getElementById('done-btn').addEventListener('click', () => {
     chrome.runtime.sendMessage({ action: 'reminder-done', logId: item.log_id });
     showSuccess();
   });
