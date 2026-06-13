@@ -330,14 +330,14 @@ function InsightCards({ data }: { data: StructuredInsight }) {
   const filled = INSIGHT_SECTIONS.filter(s => !!data[s.key as keyof StructuredInsight]);
   if (filled.length === 0) return <InsightUnavailable reason="no-data" />;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ display: 'flex', gap: 10 }}>
       {filled.map(s => (
-        <div key={s.key} style={{ background: s.bg, border: `1px solid ${s.border}`, borderRadius: 10, padding: '12px 14px' }}>
+        <div key={s.key} style={{ flex: 1, background: s.bg, border: `1px solid ${s.border}`, borderRadius: 10, padding: '12px 14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
             <span style={{ fontSize: 13 }}>{s.icon}</span>
             <span style={{ fontSize: 11, fontWeight: 600, color: s.accent, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{s.label}</span>
           </div>
-          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', lineHeight: 1.65, margin: 0, letterSpacing: '-0.1px' }}>
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.6, margin: 0 }}>
             {data[s.key as keyof StructuredInsight] as string}
           </p>
         </div>
@@ -404,6 +404,88 @@ const ScoreTooltip = ({ active, payload, label, period }: any) => {
     </div>
   );
 };
+
+function TabCategoryDonut({ domains }: { domains: Domain[] }) {
+  const COLORS = ['#6366f1', '#f59e0b', '#34d399', '#f87171', '#a78bfa'];
+  const [hovered, setHovered] = useState<number | null>(null);
+  const top5 = domains.slice(0, 5);
+  const total = top5.reduce((s, d) => s + d.visit_count, 0);
+
+  if (total === 0) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120, color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>
+        No data yet
+      </div>
+    );
+  }
+
+  const r = 52, cx = 64, cy = 64, sw = 20;
+  const circ = 2 * Math.PI * r;
+  const GAP = (4 / 360) * circ;
+
+  let cumulative = 0;
+  const slices = top5.map((d, i) => {
+    const fraction = d.visit_count / total;
+    const arc = fraction * circ;
+    const dash = Math.max(0, arc - GAP);
+    const slice = { domain: d.domain, visits: d.visit_count, pct: Math.round(fraction * 100), dash, offset: cumulative, color: COLORS[i % COLORS.length] };
+    cumulative += arc;
+    return slice;
+  });
+
+  const h = hovered !== null ? slices[hovered] : null;
+
+  return (
+    <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+      <svg width={128} height={128} viewBox="0 0 128 128" style={{ flexShrink: 0 }}
+        onMouseLeave={() => setHovered(null)}>
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth={sw} />
+        {slices.map((s, i) => (
+          <circle key={i} cx={cx} cy={cy} r={r} fill="none"
+            stroke={s.color}
+            strokeWidth={hovered === i ? sw + 5 : sw}
+            strokeOpacity={hovered !== null && hovered !== i ? 0.25 : 1}
+            strokeDasharray={`${s.dash} ${circ}`}
+            strokeDashoffset={-s.offset}
+            onMouseEnter={() => setHovered(i)}
+            style={{
+              transform: 'rotate(-90deg)', transformOrigin: `${cx}px ${cy}px`,
+              transition: 'stroke-width 0.15s ease, stroke-opacity 0.15s ease',
+              cursor: 'pointer',
+            }}
+          />
+        ))}
+        {h ? (
+          <>
+            <text x={cx} y={cy - 4} textAnchor="middle" fill={h.color} fontSize={19} fontWeight={700} fontFamily="inherit">{h.pct}%</text>
+            <text x={cx} y={cy + 13} textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize={8.5} fontFamily="inherit">{h.visits} visit{h.visits !== 1 ? 's' : ''}</text>
+          </>
+        ) : (
+          <>
+            <text x={cx} y={cy - 4} textAnchor="middle" fill="rgba(255,255,255,0.85)" fontSize={20} fontWeight={700} fontFamily="inherit">{total}</text>
+            <text x={cx} y={cy + 13} textAnchor="middle" fill="rgba(255,255,255,0.3)" fontSize={9} fontFamily="inherit">visits</text>
+          </>
+        )}
+      </svg>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {slices.map((s, i) => (
+          <div key={i}
+            onMouseEnter={() => setHovered(i)}
+            onMouseLeave={() => setHovered(null)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 8, cursor: 'default',
+              opacity: hovered !== null && hovered !== i ? 0.35 : 1,
+              transition: 'opacity 0.15s ease',
+            }}>
+            <div style={{ width: 8, height: 8, borderRadius: 2, background: s.color, flexShrink: 0 }} />
+            <div style={{ flex: 1, fontSize: 12, color: 'rgba(255,255,255,0.65)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.domain}</div>
+            <div style={{ fontSize: 11, color: hovered === i ? s.color : 'rgba(255,255,255,0.35)', flexShrink: 0, transition: 'color 0.15s ease' }}>{s.pct}%</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const [period, setPeriod]       = useState<Period>('daily');
@@ -973,6 +1055,36 @@ export default function Dashboard() {
               </div>
             </div>
 
+            {/* AI Insight — full width */}
+            <div className="card fade-up" style={{ padding: '20px 24px', marginBottom: 10, position: 'relative', overflow: 'hidden' }}>
+              <div style={{ position: 'absolute', top: -30, right: -30, width: 120, height: 120, borderRadius: '50%', background: 'radial-gradient(circle, rgba(99,102,241,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                <div style={{ width: 22, height: 22, borderRadius: 6, background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 }}>✦</div>
+                <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>AI Insight</span>
+                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.25)', marginLeft: 2 }}>· {PERIOD_LABELS[period].toLowerCase()}</span>
+                {insight && (
+                  <div style={{ display: 'flex', gap: 10, marginLeft: 'auto', fontSize: 11 }}>
+                    <span style={{ color: 'rgba(255,255,255,0.3)' }}>{insight.stats.total_events} events</span>
+                    <span style={{ color: 'rgba(255,255,255,0.15)' }}>·</span>
+                    <span style={{ color: '#34d399', fontWeight: 600 }}>{insight.stats.productivity_pct ?? 0}% score</span>
+                  </div>
+                )}
+              </div>
+              {insightLoading ? (
+                <InsightUnavailable reason="loading" />
+              ) : insightError ? (
+                <InsightUnavailable reason="offline" />
+              ) : insight ? (
+                insight.insight !== null && typeof insight.insight === 'object'
+                  ? <InsightCards data={insight.insight as StructuredInsight} />
+                  : <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, margin: 0 }}>
+                      {typeof insight.insight === 'string' ? insight.insight : '—'}
+                    </p>
+              ) : (
+                <InsightUnavailable reason="no-data" />
+              )}
+            </div>
+
             {/* Bottom row */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
 
@@ -1076,56 +1188,13 @@ export default function Dashboard() {
                 )}
               </div>
 
-              {/* AI Insight */}
-              <div className="card fade-up" style={{ padding: '24px', position: 'relative', overflow: 'hidden' }}>
-                <div style={{
-                  position: 'absolute', top: -60, right: -60, width: 200, height: 200,
-                  borderRadius: '50%',
-                  background: 'radial-gradient(circle, rgba(99,102,241,0.08) 0%, transparent 70%)',
-                  pointerEvents: 'none',
-                }} />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
-                  <div style={{
-                    width: 26, height: 26, borderRadius: 7,
-                    background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 12,
-                  }}>✦</div>
-                  <span style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>Insight</span>
+              {/* Tab Categories */}
+              <div className="card fade-up" style={{ padding: '24px' }}>
+                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', marginBottom: 3 }}>Tab Categories</div>
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>
+                  Top domains by visit share
                 </div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 16 }}>AI-generated summary</div>
-
-                {insightLoading ? (
-                  <InsightUnavailable reason="loading" />
-                ) : insightError ? (
-                  <InsightUnavailable reason="offline" />
-                ) : insight ? (
-                  <>
-                    {insight.insight !== null && typeof insight.insight === 'object'
-                      ? <InsightCards data={insight.insight as StructuredInsight} />
-                      : <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, marginBottom: 16, letterSpacing: '-0.1px' }}>
-                          {typeof insight.insight === 'string' ? insight.insight : '—'}
-                        </p>
-                    }
-                    <div style={{ display: 'flex', gap: 8, marginTop: 14, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                      {[
-                        { label: 'Events',     val: insight.stats.total_events },
-                        { label: 'Score',      val: `${insight.stats.productivity_pct ?? 0}%` },
-                        { label: 'Productive', val: insight.stats.productive },
-                      ].map(s => (
-                        <div key={s.label} style={{
-                          flex: 1, background: 'rgba(255,255,255,0.04)', borderRadius: 10,
-                          padding: '10px 12px', border: '1px solid rgba(255,255,255,0.06)',
-                        }}>
-                          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{s.label}</div>
-                          <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.5px', color: '#f0f0f2' }}>{s.val}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <InsightUnavailable reason="no-data" />
-                )}
+                {loading ? null : <TabCategoryDonut domains={domains} />}
               </div>
             </div>
           </>
