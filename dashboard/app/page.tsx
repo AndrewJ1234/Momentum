@@ -321,27 +321,97 @@ function InsightUnavailable({ reason }: { reason: 'offline' | 'no-data' | 'loadi
 }
 
 const INSIGHT_SECTIONS = [
-  { key: 'working', icon: '✅', label: "What's Working", accent: '#34d399', bg: 'rgba(52,211,153,0.06)',  border: 'rgba(52,211,153,0.15)' },
-  { key: 'habit',   icon: '⚠️', label: 'Habit to Break', accent: '#f59e0b', bg: 'rgba(245,158,11,0.06)',  border: 'rgba(245,158,11,0.18)' },
-  { key: 'tip',     icon: '💡', label: "Today's Tip",    accent: '#818cf8', bg: 'rgba(99,102,241,0.07)',  border: 'rgba(99,102,241,0.2)'  },
+  { key: 'working', label: "What's Working", dot: '#4ecfa0', btnLabel: 'Explore ↗',
+    prompt: "What specifically is working well here? Give 3 concise tips to double down on it. Max 60 words, no fluff." },
+  { key: 'habit',   label: 'Habit to Break',  dot: '#e8a84a', btnLabel: 'Fix it ↗',
+    prompt: "Give a practical 3-step plan to break this habit and replace it with something productive. Max 60 words." },
+  { key: 'tip',     label: "Today's Tip",     dot: '#7eb8f7', btnLabel: 'Try it ↗',
+    prompt: "Give one specific action I can take in the next 10 minutes to implement this tip. Max 40 words." },
 ] as const;
 
 function InsightCards({ data }: { data: StructuredInsight }) {
+  const [responses, setResponses] = useState<Record<string, string>>({});
+  const [loadingKey, setLoadingKey] = useState<Record<string, boolean>>({});
+  const [hidden, setHidden] = useState<Record<string, boolean>>({});
+
   const filled = INSIGHT_SECTIONS.filter(s => !!data[s.key as keyof StructuredInsight]);
   if (filled.length === 0) return <InsightUnavailable reason="no-data" />;
+
+  async function askOllama(key: string, baseText: string, prompt: string) {
+    setLoadingKey(l => ({ ...l, [key]: true }));
+    setResponses(r => ({ ...r, [key]: '' }));
+    setHidden(h => ({ ...h, [key]: false }));
+    try {
+      const res = await fetch('http://localhost:11434/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'qwen2.5:1.5b', prompt: `Context: "${baseText}"\n\n${prompt}`, stream: true }),
+      });
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let text = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        for (const line of decoder.decode(value).split('\n')) {
+          if (!line.trim()) continue;
+          try {
+            const chunk = JSON.parse(line);
+            if (chunk.response) { text += chunk.response; setResponses(r => ({ ...r, [key]: text })); }
+          } catch { /* partial chunk */ }
+        }
+      }
+    } catch {
+      setResponses(r => ({ ...r, [key]: 'Could not reach Ollama — run: OLLAMA_ORIGINS=* ollama serve' }));
+    } finally {
+      setLoadingKey(l => ({ ...l, [key]: false }));
+    }
+  }
+
   return (
     <div style={{ display: 'flex', gap: 10 }}>
-      {filled.map(s => (
-        <div key={s.key} style={{ flex: 1, background: s.bg, border: `1px solid ${s.border}`, borderRadius: 10, padding: '12px 14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-            <span style={{ fontSize: 13 }}>{s.icon}</span>
-            <span style={{ fontSize: 11, fontWeight: 600, color: s.accent, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{s.label}</span>
+      {filled.map(s => {
+        const text      = data[s.key as keyof StructuredInsight] as string;
+        const resp      = responses[s.key];
+        const isLoading = loadingKey[s.key];
+        const isDone    = !!resp && !isLoading;
+        const isHidden  = hidden[s.key];
+        return (
+          <div key={s.key} style={{
+            flex: 1, background: '#0e0e0f',
+            border: '0.5px solid rgba(255,255,255,0.08)',
+            borderRadius: 12, padding: 14,
+            display: 'flex', flexDirection: 'column', gap: 8,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: s.dot, flexShrink: 0, display: 'inline-block' }} />
+              <span style={{ fontSize: 10, fontWeight: 600, color: s.dot, letterSpacing: '0.1em', textTransform: 'uppercase' }}>{s.label}</span>
+            </div>
+            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.48)', lineHeight: 1.6, margin: 0 }}>{text}</p>
+            {resp && !isHidden && (
+              <p style={{
+                fontSize: 13, color: 'rgba(255,255,255,0.72)', lineHeight: 1.65, margin: 0,
+                borderTop: '0.5px solid rgba(255,255,255,0.07)', paddingTop: 8, whiteSpace: 'pre-wrap',
+              }}>{resp}</p>
+            )}
+            <button
+              disabled={isLoading}
+              onClick={() => isDone ? setHidden(h => ({ ...h, [s.key]: !h[s.key] })) : askOllama(s.key, text, s.prompt)}
+              style={{
+                alignSelf: 'flex-start', marginTop: 4,
+                fontSize: 11, cursor: isLoading ? 'default' : 'pointer',
+                fontFamily: 'inherit', background: 'transparent',
+                border: '0.5px solid rgba(255,255,255,0.13)',
+                borderRadius: 20, padding: '5px 11px',
+                color: 'rgba(255,255,255,0.4)',
+                opacity: isLoading ? 0.4 : 1, transition: 'opacity 0.15s',
+              }}
+            >
+              {isLoading ? 'Thinking…' : isDone ? (isHidden ? 'Show' : 'Hide') : s.btnLabel}
+            </button>
           </div>
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.6, margin: 0 }}>
-            {data[s.key as keyof StructuredInsight] as string}
-          </p>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
