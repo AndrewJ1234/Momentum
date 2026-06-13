@@ -19,15 +19,5 @@ coverage/
 htmlcov/
 venv/
 env/
-cat > .gitignore << 'EOF'
 .venv/
-__pycache__/
-*.pyc
-*.pyo
-.env
-*.egg-info/
-dist/
-build/
 .pytest_cache/
-EOF
-Arch.md
