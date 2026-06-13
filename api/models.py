@@ -113,4 +113,5 @@ class ReminderLog(Base):
     problem_url   = Column(String, nullable=True)
     notified_at   = Column(DateTime, nullable=True)  # set when extension picks it up
     opened        = Column(Boolean, default=False)   # user clicked "Open"
+    completed     = Column(Boolean, default=False)   # user clicked "Mark Done" — stops enforcement
     created_at    = Column(DateTime, default=datetime.utcnow)

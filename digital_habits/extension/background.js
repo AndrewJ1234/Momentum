@@ -369,6 +369,7 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(() => {
   setupAlarms();
   refreshGoalStatus();
+  restoreReminderEnforcement();
 });
 
 chrome.alarms.onAlarm.addListener(async alarm => {
@@ -380,13 +381,25 @@ chrome.alarms.onAlarm.addListener(async alarm => {
     checkPeakHourPrompt();
     scheduleNextPeakHourAlarm();
   }
-  // Snoozed reminder — re-fire after 30-minute delay
+  // Snoozed reminder — re-fire and restart enforcement after 30-minute delay
   if (alarm.name.startsWith('snooze_')) {
     const data = await chrome.storage.local.get(alarm.name);
     const item = data[alarm.name];
     if (item) {
       showReminderNotification(item);
+      showReminderOverlay(item);
+      startReminderEnforcement(item);  // restart enforcement after snooze
       chrome.storage.local.remove(alarm.name);
+    }
+  }
+  // Enforcement alarm — re-show notification + overlay every N minutes until done
+  if (alarm.name.startsWith('enforce_reminder_')) {
+    const logId = alarm.name.slice('enforce_reminder_'.length);
+    const data  = await chrome.storage.local.get(`active_reminder_${logId}`);
+    const item  = data[`active_reminder_${logId}`];
+    if (item) {
+      showReminderNotification({ ...item, _enforced: true });
+      showReminderOverlay({ ...item, _enforced: true });
     }
   }
 });
@@ -409,7 +422,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 // ── Reminders ────────────────────────────────────────────────────────────────
 
-const REMINDER_CHECK_ALARM = 'momentum-reminder-check';
+const REMINDER_CHECK_ALARM      = 'momentum-reminder-check';
+const REMINDER_ENFORCE_INTERVAL = 5; // re-notify every N minutes until marked done
 // Map notificationId → pending log data so button clicks can act on it
 const pendingNotifications = {};
 
@@ -424,14 +438,101 @@ async function checkReminders() {
     const items = await res.json();
     for (const item of items) {
       showReminderNotification(item);
+      showReminderOverlay(item);       // peak-hours-style in-tab overlay
+      startReminderEnforcement(item);  // keep re-notifying until done
     }
   } catch (err) {
     console.warn('[Momentum] Reminder check failed:', err.message);
   }
 }
 
+// ── Overlay (peak-hours style) ───────────────────────────────────────────────
+
+async function showReminderOverlay(item) {
+  const windows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
+
+  let target = null;
+  for (const win of windows) {
+    if (!win.focused) continue;
+    target = win.tabs?.find(t => t.active && t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('chrome-extension://')) ?? null;
+    if (target) break;
+  }
+  if (!target) {
+    for (const win of windows) {
+      target = win.tabs?.find(t => t.active && t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('chrome-extension://')) ?? null;
+      if (target) break;
+    }
+  }
+  if (!target) return;
+
+  const reminderUrl = chrome.runtime.getURL('reminder.html');
+  chrome.scripting.executeScript({
+    target: { tabId: target.id },
+    func: (url, itemData) => {
+      window.__momentumReminderUrl  = url;
+      window.__momentumReminderItem = itemData;
+    },
+    args: [reminderUrl, item],
+  }).then(() => {
+    chrome.scripting.executeScript({
+      target: { tabId: target.id },
+      files: ['reminder-inject.js'],
+    });
+  }).catch(() => {});
+}
+
+// ── Enforcement loop ─────────────────────────────────────────────────────────
+
+function startReminderEnforcement(item) {
+  const key = `active_reminder_${item.log_id}`;
+  chrome.storage.local.set({ [key]: item });
+  const alarmName = `enforce_reminder_${item.log_id}`;
+  chrome.alarms.get(alarmName, existing => {
+    if (!existing) {
+      chrome.alarms.create(alarmName, { periodInMinutes: REMINDER_ENFORCE_INTERVAL });
+    }
+  });
+}
+
+async function completeReminder(logId) {
+  // Remove persistent tracking and enforcement alarm
+  await chrome.storage.local.remove(`active_reminder_${logId}`);
+  chrome.alarms.clear(`enforce_reminder_${logId}`);
+
+  // Dismiss Chrome notification if still visible
+  const notifId = `reminder_${logId}`;
+  chrome.notifications.clear(notifId);
+  delete pendingNotifications[notifId];
+
+  // Tell API the reminder is completed
+  const token = await getToken();
+  if (!token) return;
+  fetch(`${API_URL}/reminders/log/${logId}/completed`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${token}` }
+  }).catch(() => {});
+}
+
+// Re-create enforcement alarms after service-worker restart
+async function restoreReminderEnforcement() {
+  const all = await chrome.storage.local.get(null);
+  for (const [key, item] of Object.entries(all)) {
+    if (!key.startsWith('active_reminder_')) continue;
+    const alarmName = `enforce_reminder_${item.log_id}`;
+    chrome.alarms.get(alarmName, existing => {
+      if (!existing) {
+        chrome.alarms.create(alarmName, { periodInMinutes: REMINDER_ENFORCE_INTERVAL });
+      }
+    });
+    console.log('[Momentum] Restored enforcement for reminder:', item.log_id);
+  }
+}
+
+// ── Notification creation ────────────────────────────────────────────────────
+
 function showReminderNotification(item) {
-  const notifId = `reminder_${item.log_id}`;
+  const notifId  = `reminder_${item.log_id}`;
+  const enforced = item._enforced;
 
   const buttons = [];
   if (item.type === 'leetcode') {
@@ -442,12 +543,14 @@ function showReminderNotification(item) {
   }
   const snoozeIndex = buttons.length;
   buttons.push({ title: 'Snooze 30m' });
+  const doneIndex = buttons.length;
+  buttons.push({ title: '✅ Mark Done' });
 
-  pendingNotifications[notifId] = { ...item, snoozeIndex };
+  pendingNotifications[notifId] = { ...item, snoozeIndex, doneIndex };
 
-  const title   = item.type === 'leetcode'
+  const title = item.type === 'leetcode'
     ? `🧠 ${item.name}`
-    : `⏰ ${item.name}`;
+    : enforced ? `⏰ Still pending — ${item.name}` : `⏰ ${item.name}`;
   const message = item.type === 'leetcode'
     ? (item.problem_title || 'A new problem is ready for you')
     : (item.message || item.name);
@@ -462,14 +565,23 @@ function showReminderNotification(item) {
   });
 }
 
+// ── Button and click handlers ────────────────────────────────────────────────
+
 chrome.notifications.onButtonClicked.addListener((notifId, buttonIndex) => {
   const stored = pendingNotifications[notifId];
   if (!stored) return;
 
-  const { snoozeIndex, ...item } = stored;
+  const { snoozeIndex, doneIndex, ...item } = stored;
 
-  // Snooze: re-show the notification after 30 minutes
+  // Mark Done: stop enforcement loop
+  if (buttonIndex === doneIndex) {
+    completeReminder(item.log_id);
+    return;
+  }
+
+  // Snooze: pause enforcement for 30 minutes, then re-fire
   if (buttonIndex === snoozeIndex) {
+    chrome.alarms.clear(`enforce_reminder_${item.log_id}`);
     const snoozeKey = `snooze_${notifId}`;
     chrome.storage.local.set({ [snoozeKey]: item });
     chrome.alarms.create(snoozeKey, { delayInMinutes: 30 });
@@ -478,8 +590,8 @@ chrome.notifications.onButtonClicked.addListener((notifId, buttonIndex) => {
     return;
   }
 
+  // Open URL buttons — open link but keep enforcement running
   let urlToOpen = null;
-
   if (item.type === 'leetcode') {
     if (buttonIndex === 0 && item.problem_url) {
       urlToOpen = item.problem_url;
@@ -495,6 +607,7 @@ chrome.notifications.onButtonClicked.addListener((notifId, buttonIndex) => {
   }
 
   if (urlToOpen) chrome.tabs.create({ url: urlToOpen });
+  // Dismiss the notification but keep enforcement alarm running
   chrome.notifications.clear(notifId);
   delete pendingNotifications[notifId];
 });
@@ -502,7 +615,7 @@ chrome.notifications.onButtonClicked.addListener((notifId, buttonIndex) => {
 chrome.notifications.onClicked.addListener((notifId) => {
   const item = pendingNotifications[notifId];
   if (!item) return;
-  // Clicking the body opens the primary URL
+  // Clicking body opens primary URL and shows overlay for easy Done action
   const url = item.type === 'leetcode' ? item.problem_url : item.url;
   if (url) {
     chrome.tabs.create({ url });
@@ -511,6 +624,37 @@ chrome.notifications.onClicked.addListener((notifId) => {
   chrome.notifications.clear(notifId);
   delete pendingNotifications[notifId];
 });
+
+// ── Message handler (from overlay iframe) ───────────────────────────────────
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg.action === 'reminder-done') {
+    completeReminder(msg.logId);
+    return;
+  }
+  if (msg.action === 'reminder-snooze') {
+    const { logId, item } = msg;
+    chrome.alarms.clear(`enforce_reminder_${logId}`);
+    const notifId   = `reminder_${logId}`;
+    const snoozeKey = `snooze_${notifId}`;
+    chrome.storage.local.set({ [snoozeKey]: item });
+    chrome.alarms.create(snoozeKey, { delayInMinutes: 30 });
+    chrome.notifications.clear(notifId);
+    delete pendingNotifications[notifId];
+    return;
+  }
+  if (msg.action === 'reminder-open') {
+    markReminderOpened(msg.logId);
+    if (msg.url) chrome.tabs.create({ url: msg.url });
+    return;
+  }
+  if (msg.action === 'reminder-open-sheet') {
+    if (msg.url) chrome.tabs.create({ url: msg.url });
+    return;
+  }
+});
+
+// ── API helpers ──────────────────────────────────────────────────────────────
 
 async function markReminderOpened(logId) {
   const token = await getToken();

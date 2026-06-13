@@ -37,6 +37,7 @@ def startup():
                 created_at    TIMESTAMP NOT NULL DEFAULT NOW()
             );
         """))
+        conn.execute(text("ALTER TABLE reminder_log ADD COLUMN IF NOT EXISTS completed BOOLEAN NOT NULL DEFAULT FALSE;"))
         conn.commit()
 
     # Start reminder scheduler

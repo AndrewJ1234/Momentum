@@ -199,11 +199,21 @@ def mark_opened(log_id: str, db: Session = Depends(get_db), _=Depends(verify_tok
     db.commit()
 
 
+@router.post("/reminders/log/{log_id}/completed", status_code=204)
+def mark_completed(log_id: str, db: Session = Depends(get_db), _=Depends(verify_token)):
+    """Called by the extension when the user clicks 'Mark Done' — stops enforcement loop."""
+    db.execute(
+        text("UPDATE reminder_log SET completed = TRUE, opened = TRUE WHERE id = :id"),
+        {"id": log_id},
+    )
+    db.commit()
+
+
 @router.get("/reminders/{reminder_id}/history")
 def reminder_history(reminder_id: str, db: Session = Depends(get_db), _=Depends(verify_token)):
     """Returns the last 30 log entries for a reminder (for the dashboard history view)."""
     rows = db.execute(text("""
-        SELECT id, fired_at, problem_slug, problem_title, problem_url, notified_at, opened
+        SELECT id, fired_at, problem_slug, problem_title, problem_url, notified_at, opened, completed
         FROM reminder_log
         WHERE reminder_id = :rid
         ORDER BY fired_at DESC
@@ -219,6 +229,7 @@ def reminder_history(reminder_id: str, db: Session = Depends(get_db), _=Depends(
             "problem_url":   r["problem_url"],
             "notified":      r["notified_at"] is not None,
             "opened":        r["opened"],
+            "completed":     r["completed"],
         }
         for r in rows
     ]

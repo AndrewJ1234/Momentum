@@ -18,7 +18,7 @@
     "<all_urls>"
   ],
   "web_accessible_resources": [{
-    "resources": ["blocked.html", "blocked.js", "rating.js", "rating.html", "icons/*"],
+    "resources": ["blocked.html", "blocked.js", "rating.js", "rating.html", "reminder.html", "reminder.js", "icons/*"],
     "matches": ["<all_urls>"]
   }],
   "action": {
