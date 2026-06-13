@@ -177,13 +177,15 @@ def pending_reminders(db: Session = Depends(get_db), _=Depends(verify_token)):
             "name":        row["name"],
             "type":        row["type"],
         }
+        config = row["config"] or {}
         if row["type"] == "leetcode":
             item["problem_title"] = row["problem_title"]
             item["problem_url"]   = row["problem_url"]
-            item["sheet_url"]     = (row["config"] or {}).get("sheet_url")
+            item["sheet_url"]     = config.get("sheet_url")
         else:
-            item["message"] = (row["config"] or {}).get("message", row["name"])
-            item["url"]     = (row["config"] or {}).get("url")
+            item["message"]           = config.get("message", row["name"])
+            item["url"]               = config.get("url")
+            item["min_time_minutes"]  = config.get("min_time_minutes")  # optional: enables page tracking
         result.append(item)
 
     return result

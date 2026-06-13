@@ -370,7 +370,7 @@ chrome.runtime.onStartup.addListener(() => {
   setupAlarms();
   refreshGoalStatus();
   restoreReminderEnforcement();
-  restoreLeetcodeTracking();
+  restorePageTracking();
 });
 
 chrome.alarms.onAlarm.addListener(async alarm => {
@@ -382,14 +382,41 @@ chrome.alarms.onAlarm.addListener(async alarm => {
     checkPeakHourPrompt();
     scheduleNextPeakHourAlarm();
   }
-  // Snoozed reminder — re-fire and restart enforcement after 30-minute delay
+  // Snoozed reminder — re-fire after 30-minute delay and resume appropriate tracking
   if (alarm.name.startsWith('snooze_')) {
     const data = await chrome.storage.local.get(alarm.name);
     const item = data[alarm.name];
     if (item) {
-      showReminderNotification(item);
-      showReminderOverlay(item);
-      startReminderEnforcement(item);  // restart enforcement after snooze
+      // If a page-tracking session was in progress, resume it (preserves accumulated time)
+      const sessionKey  = `page_session_${item.log_id}`;
+      const sessionData = await chrome.storage.local.get(sessionKey);
+      const session     = sessionData[sessionKey];
+
+      if (session) {
+        // Resume tick alarm and show notification with current progress
+        chrome.alarms.create(`page_track_${item.log_id}`, { periodInMinutes: 1 });
+        session.last_on_site = Date.now(); // optimistic reset
+        await chrome.storage.local.set({ [sessionKey]: session });
+
+        const minutesDone = Math.round(session.accumulated_ms / 60_000);
+        const minutesLeft = Math.ceil((session.threshold_ms - session.accumulated_ms) / 60_000);
+        const display = {
+          ...item,
+          _enforced:      true,
+          _track_domain:  session.domain,
+          _threshold_min: session.threshold_min,
+          _minutes_done:  minutesDone,
+          _minutes_left:  minutesLeft,
+        };
+        showReminderNotification(display);
+        showReminderOverlay(display);
+      } else {
+        // No active tracking session — use standard enforcement
+        const display = withTrackingMeta(item);
+        showReminderNotification(display);
+        showReminderOverlay(display);
+        startReminderEnforcement(item);
+      }
       chrome.storage.local.remove(alarm.name);
     }
   }
@@ -399,14 +426,15 @@ chrome.alarms.onAlarm.addListener(async alarm => {
     const data  = await chrome.storage.local.get(`active_reminder_${logId}`);
     const item  = data[`active_reminder_${logId}`];
     if (item) {
-      showReminderNotification({ ...item, _enforced: true });
-      showReminderOverlay({ ...item, _enforced: true });
+      const display = withTrackingMeta({ ...item, _enforced: true });
+      showReminderNotification(display);
+      showReminderOverlay(display);
     }
   }
-  // Leetcode time-tracking tick — accumulate active time and auto-complete on threshold
-  if (alarm.name.startsWith('lc_track_')) {
-    const logId = alarm.name.slice('lc_track_'.length);
-    tickLeetcodeTracking(logId);
+  // Page time-tracking tick — accumulate active time and auto-complete on threshold
+  if (alarm.name.startsWith('page_track_')) {
+    const logId = alarm.name.slice('page_track_'.length);
+    tickPageTracking(logId);
   }
 });
 
