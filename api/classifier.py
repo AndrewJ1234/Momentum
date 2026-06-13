@@ -146,25 +146,35 @@ def _parse_json_response(raw: str) -> dict | None:
     except json.JSONDecodeError:
         return None
 
+def _to_domain(raw: str) -> str:
+    """Strip a URL or hostname down to bare domain (no path, no www)."""
+    try:
+        from urllib.parse import urlparse
+        host = urlparse(raw if raw.startswith("http") else f"https://{raw}").hostname or raw
+        return host.removeprefix("www.")
+    except Exception:
+        return raw.split("/")[0]
+
+
 async def generate_insight(stats: dict) -> dict:
-    top_prod   = ", ".join(stats.get("top_productive",   [])[:3]) or "none"
-    top_unprod = ", ".join(stats.get("top_unproductive", [])[:3]) or "none"
+    top_prod   = ", ".join(_to_domain(s) for s in stats.get("top_productive",   [])[:3]) or "none"
+    top_unprod = ", ".join(_to_domain(s) for s in stats.get("top_unproductive", [])[:3]) or "none"
     prod_pct   = round(stats["productive"] / stats["total_events"] * 100) if stats["total_events"] else 0
 
     prompt = (
         "You are a productivity coach. Reply ONLY with a valid JSON object — no markdown, no explanation.\n"
         "Schema: {\"working\": \"str\", \"habit\": \"str\", \"tip\": \"str\"}\n\n"
         f"Period: {stats['period']}\n"
-        f"Productive: {stats['productive']} events ({prod_pct}%)\n"
-        f"Unproductive: {stats['unproductive']} events\n"
-        f"Productivity score: {stats.get('productivity_pct', prod_pct)}%\n"
+        f"Productive events: {stats['productive']} ({prod_pct}%)\n"
+        f"Unproductive events: {stats['unproductive']}\n"
+        f"Score: {stats.get('productivity_pct', prod_pct)}%\n"
         f"Top productive: {top_prod}\n"
         f"Top unproductive: {top_unprod}\n\n"
-        "Rules:\n"
-        "- working: 1-2 sentences on what is going well, cite specific sites/scores\n"
-        "- habit: 1-2 sentences on the single biggest habit to break, cite specific sites\n"
-        "- tip: one concrete scheduling action the user can take today\n"
-        "Output the JSON object now:"
+        "Rules — each value must be ONE short sentence, 15 words max, no URLs:\n"
+        "- working: what is going well (name the top productive app)\n"
+        "- habit: the single biggest distraction to reduce (name the top unproductive app)\n"
+        "- tip: one concrete action to take today\n"
+        "Output the JSON now:"
     )
     try:
         async with httpx.AsyncClient(timeout=30) as client:
