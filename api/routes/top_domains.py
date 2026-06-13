@@ -10,23 +10,17 @@ router = APIRouter()
 
 @router.get("/top-domains")
 def get_top_domains(
-    period: str = Query(default="daily", enum=["daily", "weekly", "monthly", "yearly"]),
+    period: str = Query(default="daily", enum=["daily", "weekly", "monthly", "yearly", "alltime"]),
     limit: int = Query(default=5, ge=1, le=20),
     db: Session = Depends(get_db),
     _=Depends(verify_token)
 ):
-    if period == "daily":
-        interval = "1 day"
-    elif period == "weekly":
-        interval = "7 days"
-    elif period == "monthly":
-        interval = "30 days"
-    else:
-        interval = "365 days"
+    interval_map = {"daily": "1 day", "weekly": "7 days", "monthly": "30 days", "yearly": "365 days"}
+    interval = interval_map.get(period)
+    time_filter = f"AND timestamp >= now() - interval '{interval}'" if interval else ""
 
     rows = db.execute(text(f"""
         SELECT
-            -- extract just the domain from the URL
             regexp_replace(
                 regexp_replace(url, '^https?://(www\\.)?', ''),
                 '/.*$', ''
@@ -37,8 +31,8 @@ def get_top_domains(
             COUNT(*) FILTER (WHERE score = 1)  AS productive,
             COUNT(*) FILTER (WHERE score = -1) AS unproductive
         FROM events
-        WHERE timestamp >= now() - interval '{interval}'
-          AND url IS NOT NULL
+        WHERE url IS NOT NULL
+          {time_filter}
         GROUP BY domain
         ORDER BY visit_count DESC
         LIMIT :limit

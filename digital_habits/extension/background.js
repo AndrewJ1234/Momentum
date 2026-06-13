@@ -336,10 +336,12 @@ async function flushToAPI() {
 // Called at startup and after every firing so each hour gets a fresh random offset.
 function scheduleNextPeakHourAlarm() {
   const now = new Date();
-  const minutesUntilNextHour = 60 - now.getMinutes();
-  // Fire somewhere between 5 and 55 minutes into the next clock hour
-  const randomOffset = 5 + Math.floor(Math.random() * 50);
-  const delayInMinutes = minutesUntilNextHour + randomOffset;
+  // Build an explicit target time: next clock hour + 5-55 random minutes.
+  // Using date math avoids the previous bug where minutesUntilNextHour + randomOffset
+  // could exceed 60 and push the alarm into the hour after next, skipping a check.
+  const target = new Date(now);
+  target.setHours(target.getHours() + 1, 5 + Math.floor(Math.random() * 51), 0, 0);
+  const delayInMinutes = Math.ceil((target - now) / 60000);
   chrome.alarms.clear(PEAK_HOUR_ALARM, () => {
     chrome.alarms.create(PEAK_HOUR_ALARM, { delayInMinutes });
   });

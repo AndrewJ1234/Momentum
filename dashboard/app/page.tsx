@@ -475,6 +475,55 @@ const ScoreTooltip = ({ active, payload, label, period }: any) => {
   );
 };
 
+function TabCategoriesCard({ period, currentDomains }: { period: Period; currentDomains: Domain[] }) {
+  const [donutPeriod, setDonutPeriod] = useState<'current' | 'alltime'>('current');
+  const [alltimeDomains, setAlltimeDomains] = useState<Domain[]>([]);
+  const [alltimeLoading, setAlltimeLoading] = useState(false);
+
+  async function loadAllTime() {
+    setAlltimeLoading(true);
+    try {
+      const res = await fetch(`${API}/top-domains?period=alltime&limit=5`, { headers: HEADERS });
+      const json = await res.json();
+      setAlltimeDomains(json.domains ?? []);
+    } finally {
+      setAlltimeLoading(false);
+    }
+  }
+
+  function toggle(next: 'current' | 'alltime') {
+    setDonutPeriod(next);
+    if (next === 'alltime' && alltimeDomains.length === 0) loadAllTime();
+  }
+
+  const btnBase: React.CSSProperties = {
+    fontSize: 11, padding: '3px 10px', borderRadius: 20, border: 'none',
+    cursor: 'pointer', fontFamily: 'inherit', transition: 'background 0.15s, color 0.15s',
+  };
+
+  return (
+    <div className="card fade-up" style={{ padding: '24px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
+        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>Tab Categories</div>
+        <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.05)', borderRadius: 20, padding: 3 }}>
+          <button style={{ ...btnBase, background: donutPeriod === 'current' ? 'rgba(255,255,255,0.1)' : 'transparent', color: donutPeriod === 'current' ? '#f0f0f2' : 'rgba(255,255,255,0.35)' }} onClick={() => toggle('current')}>
+            {period === 'daily' ? 'Today' : period === 'weekly' ? 'Week' : period === 'monthly' ? 'Month' : 'Year'}
+          </button>
+          <button style={{ ...btnBase, background: donutPeriod === 'alltime' ? 'rgba(255,255,255,0.1)' : 'transparent', color: donutPeriod === 'alltime' ? '#f0f0f2' : 'rgba(255,255,255,0.35)' }} onClick={() => toggle('alltime')}>
+            All time
+          </button>
+        </div>
+      </div>
+      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>Top domains by visit share</div>
+      {alltimeLoading ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120, color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>Loading…</div>
+      ) : (
+        <TabCategoryDonut domains={donutPeriod === 'alltime' ? alltimeDomains : currentDomains} />
+      )}
+    </div>
+  );
+}
+
 function TabCategoryDonut({ domains }: { domains: Domain[] }) {
   const COLORS = ['#6366f1', '#f59e0b', '#34d399', '#f87171', '#a78bfa'];
   const [hovered, setHovered] = useState<number | null>(null);
@@ -1259,13 +1308,7 @@ export default function Dashboard() {
               </div>
 
               {/* Tab Categories */}
-              <div className="card fade-up" style={{ padding: '24px' }}>
-                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', marginBottom: 3 }}>Tab Categories</div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>
-                  Top domains by visit share
-                </div>
-                {loading ? null : <TabCategoryDonut domains={domains} />}
-              </div>
+              <TabCategoriesCard period={period} currentDomains={domains} />
             </div>
           </>
         )}
