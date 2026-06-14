@@ -39,7 +39,7 @@ PRODUCTIVE_APPS = {
     "fork", "sourcetree", "tower", "github desktop",
     # Writing & notes (knowledge work)
     "obsidian", "notion", "bear", "craft", "ulysses", "ia writer", "typora", "markdown editor",
-    "day one", "drafts",
+    "day one", "drafts", "microsoft onenote", "onenote",
     # Task & project management
     "linear", "things", "omnifocus", "todoist", "ticktick", "asana",
     # Communication (work)
