@@ -190,6 +190,8 @@ const QUOTES = [
 function PageLoader({ visible }: { visible: boolean }) {
   const [quote, setQuote] = useState(QUOTES[0]);
   useEffect(() => {
+    // Random quote picked client-side on mount to avoid an SSR hydration mismatch.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setQuote(QUOTES[Math.floor(Math.random() * QUOTES.length)]);
   }, []);
   return (
@@ -253,7 +255,7 @@ function PageLoader({ visible }: { visible: boolean }) {
           fontSize: 18, fontWeight: 600, letterSpacing: '-0.4px', lineHeight: 1.5,
           color: '#f0f0f2', margin: '0 0 12px',
         }}>
-          "{quote.text}"
+          &ldquo;{quote.text}&rdquo;
         </p>
         <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', margin: 0 }}>
           — {quote.author}
@@ -349,7 +351,6 @@ function InsightCards({ data }: { data: StructuredInsight }) {
       });
       const reader = res.body!.getReader();
       const decoder = new TextDecoder();
-      let text = '';
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -357,7 +358,8 @@ function InsightCards({ data }: { data: StructuredInsight }) {
           if (!line.trim()) continue;
           try {
             const chunk = JSON.parse(line);
-            if (chunk.response) { text += chunk.response; setResponses(r => ({ ...r, [key]: text })); }
+            // Append to existing state instead of a local accumulator (no reassignment).
+            if (chunk.response) setResponses(r => ({ ...r, [key]: (r[key] ?? '') + chunk.response }));
           } catch { /* partial chunk */ }
         }
       }
@@ -416,12 +418,20 @@ function InsightCards({ data }: { data: StructuredInsight }) {
   );
 }
 
-const ScoreTooltip = ({ active, payload, label, period }: any) => {
+interface TooltipItem { dataKey?: string | number; value?: number }
+interface ScoreTooltipProps {
+  active?: boolean;
+  payload?: TooltipItem[];
+  label?: string | number;
+  period: Period;
+}
+
+const ScoreTooltip = ({ active, payload, label, period }: ScoreTooltipProps) => {
   if (!active || !payload?.length) return null;
-  const prod   = payload.find((p: any) => p.dataKey === 'productive');
-  const unprod = payload.find((p: any) => p.dataKey === 'unproductive');
-  const neut   = payload.find((p: any) => p.dataKey === 'neutral');
-  const cumul  = payload.find((p: any) => p.dataKey === 'cumul');
+  const prod   = payload.find(p => p.dataKey === 'productive');
+  const unprod = payload.find(p => p.dataKey === 'unproductive');
+  const neut   = payload.find(p => p.dataKey === 'neutral');
+  const cumul  = payload.find(p => p.dataKey === 'cumul');
   const rows = prod ? [
     { color: '#34d399', label: 'Productive',   value: prod?.value   ?? 0 },
     { color: '#888780', label: 'Neutral',       value: neut?.value   ?? 0 },
@@ -542,14 +552,13 @@ function TabCategoryDonut({ domains }: { domains: Domain[] }) {
   const circ = 2 * Math.PI * r;
   const GAP = (4 / 360) * circ;
 
-  let cumulative = 0;
+  const arcs = top5.map(d => (d.visit_count / total) * circ);
   const slices = top5.map((d, i) => {
-    const fraction = d.visit_count / total;
-    const arc = fraction * circ;
+    const arc = arcs[i];
     const dash = Math.max(0, arc - GAP);
-    const slice = { domain: d.domain, visits: d.visit_count, pct: Math.round(fraction * 100), dash, offset: cumulative, color: COLORS[i % COLORS.length] };
-    cumulative += arc;
-    return slice;
+    // offset = sum of preceding arcs (computed without a mutable accumulator)
+    const offset = arcs.slice(0, i).reduce((s, a) => s + a, 0);
+    return { domain: d.domain, visits: d.visit_count, pct: Math.round((d.visit_count / total) * 100), dash, offset, color: COLORS[i % COLORS.length] };
   });
 
   const h = hovered !== null ? slices[hovered] : null;
@@ -776,8 +785,8 @@ export default function Dashboard() {
       setAddForm({ domain: '', label: '', limit_minutes: 60 });
       setShowAddGoal(false);
       fetchGoals();
-    } catch (e: any) {
-      setGoalError(e.message ?? 'Something went wrong');
+    } catch (e) {
+      setGoalError(e instanceof Error ? e.message : 'Something went wrong');
     } finally {
       setGoalSaving(false);
     }

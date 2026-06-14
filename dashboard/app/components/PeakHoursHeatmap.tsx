@@ -201,6 +201,7 @@ export default function PeakHoursHeatmap() {
   // Tooltips render into document.body so position:fixed is viewport-relative,
   // unaffected by transformed ancestors (e.g. the .fade-up wrapper).
   const [mounted, setMounted] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only flag for SSR-safe portals
   useEffect(() => { setMounted(true); }, []);
   const portal = (node: ReactNode) => (mounted ? createPortal(node, document.body) : null);
 
@@ -237,6 +238,7 @@ export default function PeakHoursHeatmap() {
     setAiLoading(false);
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on view change
   useEffect(() => { fetchAll(view); fetchAI(view); }, [view, fetchAll, fetchAI]);
 
   async function handleToggle() {
@@ -363,7 +365,7 @@ export default function PeakHoursHeatmap() {
           <div style={{ height: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 8 }}>
             <div style={{ fontSize: 28 }}>📊</div>
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.2)' }}>No focus ratings yet</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.12)' }}>Click the ⚡ extension icon → "Show focus rating overlay"</div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.12)' }}>Click the ⚡ extension icon → &ldquo;Show focus rating overlay&rdquo;</div>
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
@@ -536,7 +538,7 @@ export default function PeakHoursHeatmap() {
                       <span style={{ width: 6, height: 6, borderRadius: '50%', background: s.dot, flexShrink: 0 }} />
                       <span style={{ fontSize: 10, fontWeight: 600, color: s.dot, letterSpacing: '0.1em', textTransform: 'uppercase' }}>{s.label}</span>
                     </div>
-                    <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)', lineHeight: 1.55, margin: 0, letterSpacing: '-0.1px' }}>{aiData.insight![s.key]}</p>
+                    <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)', lineHeight: 1.6, margin: 0 }}>{aiData.insight![s.key]}</p>
                   </div>
                 ))}
               </div>
