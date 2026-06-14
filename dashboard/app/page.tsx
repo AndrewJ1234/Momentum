@@ -827,18 +827,27 @@ export default function Dashboard() {
 
   const chartScores = (() => {
     if (period !== 'daily') return scores;
+    // Logical day starts at 4am: the x-axis runs 4am → current hour, wrapping past
+    // midnight so a 1am session sits at the end of the day it started, not a new one.
+    const CUTOFF = 4;
     const n = new Date();
-    const todayStr = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+    const pad = (x: number) => String(x).padStart(2, '0');
+    const start = new Date(n);
+    if (n.getHours() < CUTOFF) start.setDate(start.getDate() - 1);
+    const startStr = `${start.getFullYear()}-${pad(start.getMonth()+1)}-${pad(start.getDate())}`;
+    const next = new Date(start); next.setDate(next.getDate() + 1);
+    const nextStr = `${next.getFullYear()}-${pad(next.getMonth()+1)}-${pad(next.getDate())}`;
     const byHour: Record<number, ScoreEntry> = {};
     for (const e of scores) {
       const hour = parseInt(e.period_start.replace(' ', 'T').slice(11, 13), 10);
       if (!isNaN(hour)) byHour[hour] = e;
     }
-    const currentHour = n.getHours();
-    return Array.from({ length: currentHour + 1 }, (_, h) => {
-      const hStr = String(h).padStart(2, '0');
+    const hoursSince = ((n.getHours() - CUTOFF) + 24) % 24;
+    return Array.from({ length: hoursSince + 1 }, (_, i) => {
+      const h = (CUTOFF + i) % 24;
+      const dateStr = h >= CUTOFF ? startStr : nextStr;
       return byHour[h] ?? {
-        period_start: `${todayStr}T${hStr}:00:00`,
+        period_start: `${dateStr}T${pad(h)}:00:00`,
         total_events: 0, productive: 0, unproductive: 0, neutral: 0,
         total_active_seconds: 0, productive_seconds: 0, unproductive_seconds: 0,
         productivity_pct: 0,

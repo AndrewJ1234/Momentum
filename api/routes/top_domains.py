@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from database import get_db
 from auth import verify_token
+from day_window import TODAY_START
 
 router = APIRouter()
 
@@ -15,9 +16,14 @@ def get_top_domains(
     db: Session = Depends(get_db),
     _=Depends(verify_token)
 ):
-    interval_map = {"daily": "1 day", "weekly": "7 days", "monthly": "30 days", "yearly": "365 days"}
-    interval = interval_map.get(period)
-    time_filter = f"AND timestamp >= now() - interval '{interval}'" if interval else ""
+    # Daily = current logical day (4am cutoff); longer periods = rolling window.
+    interval_map = {"weekly": "7 days", "monthly": "30 days", "yearly": "365 days"}
+    if period == "daily":
+        time_filter = f"AND timestamp >= {TODAY_START}"
+    elif period in interval_map:
+        time_filter = f"AND timestamp >= now() - interval '{interval_map[period]}'"
+    else:
+        time_filter = ""
 
     rows = db.execute(text(f"""
         SELECT
@@ -61,8 +67,9 @@ def get_top_apps(
     db: Session = Depends(get_db),
     _=Depends(verify_token)
 ):
-    intervals = {"daily": "1 day", "weekly": "7 days", "monthly": "30 days", "yearly": "365 days"}
-    interval = intervals[period]
+    intervals = {"weekly": "7 days", "monthly": "30 days", "yearly": "365 days"}
+    time_filter = f"timestamp >= {TODAY_START}" if period == "daily" \
+        else f"timestamp >= now() - interval '{intervals[period]}'"
 
     rows = db.execute(text(f"""
         SELECT
@@ -74,7 +81,7 @@ def get_top_apps(
             COUNT(*) FILTER (WHERE score =  1) AS productive,
             COUNT(*) FILTER (WHERE score = -1) AS unproductive
         FROM events
-        WHERE timestamp >= now() - interval '{interval}'
+        WHERE {time_filter}
           AND app_name IS NOT NULL
           AND source = 'tracker'
         GROUP BY app_name

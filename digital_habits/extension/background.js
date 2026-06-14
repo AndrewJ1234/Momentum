@@ -181,6 +181,13 @@ async function checkPeakHourPrompt() {
   // Only prompt during waking hours (7am–11pm)
   if (currentHour < 7 || currentHour >= 23) return;
 
+  // Only prompt when the user is actually at the machine. Without this, a brief
+  // overnight wake (Power Nap, a missed alarm firing at 7am) would prompt for a
+  // dead hour the user never saw. Gating on 'active' means the prompt lands when
+  // they're really here — e.g. opening the laptop at 11am triggers an 11am prompt.
+  const idleState = await new Promise(r => chrome.idle.queryState(60, r));
+  if (idleState !== 'active') return;
+
   // Don't show the overlay more than once per hour, even if the user hasn't rated yet
   const { lastPromptedHour } = await chrome.storage.session.get('lastPromptedHour');
   if (lastPromptedHour === currentHour) return;
@@ -373,6 +380,15 @@ chrome.runtime.onStartup.addListener(() => {
   refreshGoalStatus();
   restoreReminderEnforcement();
   restorePageTracking();
+});
+
+// When the user returns to an active state (opens the laptop, comes back from
+// idle/lock), check right away so the peak-hour prompt reflects the hour they're
+// actually present for, instead of waiting on the hourly alarm or firing for a
+// stale overnight hour.
+chrome.idle.setDetectionInterval(60);
+chrome.idle.onStateChanged.addListener(state => {
+  if (state === 'active') checkPeakHourPrompt();
 });
 
 chrome.alarms.onAlarm.addListener(async alarm => {

@@ -19,6 +19,7 @@ from typing import Optional
 from database import get_db
 from models import PeakHourRating, PeakHourSettings
 from auth import verify_token
+from day_window import logical_today
 from datetime import datetime, date
 import uuid
 
@@ -63,7 +64,7 @@ def get_peak_hours(db: Session = Depends(get_db), _=Depends(verify_token)):
         SELECT hour, rating, note
         FROM peak_hour_ratings
         WHERE rated_date = :today
-    """), {"today": date.today()}).fetchall()
+    """), {"today": logical_today()}).fetchall()
     today_map = {row.hour: {"rating": row.rating, "note": row.note} for row in today_rows}
 
     hours = []
@@ -90,7 +91,7 @@ def get_peak_hours(db: Session = Depends(get_db), _=Depends(verify_token)):
 
 @router.post("/peak-hours", status_code=201)
 def rate_hour(body: HourRating, db: Session = Depends(get_db), _=Depends(verify_token)):
-    today = date.today()
+    today = logical_today()
 
     # Upsert: if already rated this hour today, update it
     existing = db.execute(text("""
@@ -214,29 +215,37 @@ async def get_ai_insights(days: int = 30, db: Session = Depends(get_db), _=Depen
         lines.append(", ".join(parts))
 
     prompt = (
-        "You are a productivity coach analyzing a user's digital habits data.\n\n"
+        "You are a productivity coach. Reply ONLY with a valid JSON object — no markdown, no explanation.\n"
+        "Schema: {\"peak\": \"str\", \"watch\": \"str\", \"action\": \"str\"}\n\n"
         f"Hourly data (last {days} days):\n" + "\n".join(lines) + "\n\n"
-        "Write a concise analysis (3-4 sentences) that:\n"
-        "1. Names the specific peak hours with exact numbers as proof\n"
-        "2. Identifies any low-energy windows and when they occur\n"
-        "3. Notes any correlation (or mismatch) between self-reported focus and actual productivity\n"
-        "4. Gives one concrete, actionable scheduling tip\n"
-        "Be specific. Use the actual hours and percentages from the data."
+        "Rules — each value must be ONE short sentence, 18 words max, citing real hours/numbers from the data:\n"
+        "- peak: the hour window where focus AND productivity are highest (give the numbers)\n"
+        "- watch: the lowest-energy window, or a focus-vs-output mismatch worth noting\n"
+        "- action: one concrete scheduling change to make tomorrow\n"
+        "Output the JSON now:"
     )
+
+    # Find the strongest peak hour for the summary badge
+    rated = [h for h in corr["hours"] if h["avg_rating"] is not None]
+    peak  = max(rated, key=lambda h: h["avg_rating"]) if rated else None
 
     try:
         import httpx, os
+        from classifier import _parse_json_response
         async with httpx.AsyncClient(timeout=30) as client:
             res = await client.post(
                 f"{os.getenv('OLLAMA_URL')}/api/generate",
-                json={"model": "qwen3.5", "prompt": prompt, "stream": False, "think": False}
+                json={"model": "qwen2.5:1.5b", "prompt": prompt, "stream": False, "think": False}
             )
-            text_out = res.json()["response"].strip()
-            # Find the strongest peak hour for the summary badge
-            rated = [h for h in corr["hours"] if h["avg_rating"] is not None]
-            peak  = max(rated, key=lambda h: h["avg_rating"]) if rated else None
+            raw    = res.json()["response"].strip()
+            parsed = _parse_json_response(raw)
+            if parsed and all(k in parsed for k in ("peak", "watch", "action")):
+                insight = {"peak": parsed["peak"], "watch": parsed["watch"], "action": parsed["action"]}
+            else:
+                # Fallback: surface the raw text as the action so the card still renders
+                insight = {"peak": None, "watch": None, "action": raw[:300] if raw else None}
             return {
-                "insight":      text_out,
+                "insight":      insight,
                 "peak_hour":    peak["hour"] if peak else None,
                 "peak_rating":  peak["avg_rating"] if peak else None,
                 "hours_analyzed": len(active),
@@ -279,7 +288,7 @@ def get_prompt(db: Session = Depends(get_db), _=Depends(verify_token)):
         SELECT 1 FROM peak_hour_ratings
         WHERE hour = :hour AND rated_date = :today
         LIMIT 1
-    """), {"hour": current_hour, "today": date.today()}).fetchone()
+    """), {"hour": current_hour, "today": logical_today()}).fetchone()
 
     if already_rated:
         return {"should_prompt": False, "reason": "already rated"}

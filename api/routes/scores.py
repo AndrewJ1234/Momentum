@@ -5,6 +5,7 @@ from classifier import generate_insight
 from database import get_db
 from models import Event
 from auth import verify_token
+from day_window import TODAY_START, SHIFT, logical_day
 from datetime import datetime
 
 router = APIRouter()
@@ -18,22 +19,24 @@ def get_scores(
     db: Session = Depends(get_db),
     _=Depends(verify_token)
 ):
+    # Daily = the current logical day, bucketed by real clock hour.
+    # Longer periods = a rolling window, bucketed by logical day/month.
     if period == "daily":
-        trunc = "hour"
-        interval = "1 day"
+        bucket = "date_trunc('hour', timestamp)"
+        where  = f"timestamp >= {TODAY_START}"
     elif period == "weekly":
-        trunc = "day"
-        interval = "7 days"
+        bucket = logical_day()
+        where  = "timestamp >= now() - interval '7 days'"
     elif period == "monthly":
-        trunc = "day"
-        interval = "30 days"
+        bucket = logical_day()
+        where  = "timestamp >= now() - interval '30 days'"
     else:
-        trunc = "month"
-        interval = "365 days"
+        bucket = f"date_trunc('month', timestamp - {SHIFT})"
+        where  = "timestamp >= now() - interval '365 days'"
 
     rows = db.execute(text(f"""
         SELECT
-            date_trunc('{trunc}', timestamp)                                        AS period,
+            {bucket}                                                               AS period,
             COUNT(*)                                                                AS total_events,
             COUNT(*) FILTER (WHERE score =  1)                                      AS productive,
             COUNT(*) FILTER (WHERE score = -1)                                      AS unproductive,
@@ -52,7 +55,7 @@ def get_scores(
                   , 0)
             )                                                                       AS productivity_pct
         FROM events
-        WHERE timestamp >= now() - interval '{interval}'
+        WHERE {where}
         GROUP BY 1
         ORDER BY 1
     """)).fetchall()
@@ -84,7 +87,7 @@ def get_daily_scores(
 ):
     rows = db.execute(text(f"""
         SELECT
-            date_trunc('day', timestamp)                                            AS period,
+            {logical_day()}                                                         AS period,
             COUNT(*)                                                                AS total_events,
             COUNT(*) FILTER (WHERE score =  1)                                      AS productive,
             COUNT(*) FILTER (WHERE score = -1)                                      AS unproductive,
@@ -127,13 +130,13 @@ async def get_insights(
     _=Depends(verify_token)
 ):
     if period == "daily":
-        interval = "1 day"
+        where_time = f"timestamp >= {TODAY_START}"
     elif period == "weekly":
-        interval = "7 days"
+        where_time = "timestamp >= now() - interval '7 days'"
     elif period == "monthly":
-        interval = "30 days"
+        where_time = "timestamp >= now() - interval '30 days'"
     else:
-        interval = "365 days"
+        where_time = "timestamp >= now() - interval '365 days'"
 
     stats = db.execute(text(f"""
         SELECT
@@ -151,7 +154,7 @@ async def get_insights(
                   , 0)
             )                                                                       AS productivity_pct
         FROM events
-        WHERE timestamp >= now() - interval '{interval}'
+        WHERE {where_time}
     """)).fetchone()
 
     # Combine URLs (browser) and app names (tracker) into a single ranked list,
@@ -163,7 +166,7 @@ async def get_insights(
         ) AS item
         FROM events
         WHERE score = 1
-        AND timestamp >= now() - interval '{interval}'
+        AND {where_time}
         AND (url IS NOT NULL OR app_name IS NOT NULL)
         GROUP BY item
         ORDER BY SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) DESC
@@ -177,7 +180,7 @@ async def get_insights(
         ) AS item
         FROM events
         WHERE score = -1
-        AND timestamp >= now() - interval '{interval}'
+        AND {where_time}
         AND (url IS NOT NULL OR app_name IS NOT NULL)
         GROUP BY item
         ORDER BY SUM(COALESCE(duration_seconds, {DURATION_FALLBACK})) DESC

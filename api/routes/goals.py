@@ -19,6 +19,7 @@ from typing import Optional
 from database import get_db
 from models import Goal
 from auth import verify_token
+from day_window import TODAY_START
 import uuid
 
 router = APIRouter()
@@ -41,11 +42,11 @@ class GoalUpdate(BaseModel):
 DURATION_FALLBACK = 60  # seconds, for events that predate duration tracking
 
 def _usage_today(domain: str, db: Session) -> float:
-    """Return how many minutes the user has spent on `domain` today."""
-    row = db.execute(text("""
+    """Return how many minutes the user has spent on `domain` today (4am cutoff)."""
+    row = db.execute(text(f"""
         SELECT COALESCE(SUM(COALESCE(duration_seconds, :fallback)), 0) AS total_seconds
         FROM events
-        WHERE timestamp >= now() - interval '1 day'
+        WHERE timestamp >= {TODAY_START}
           AND regexp_replace(
                 regexp_replace(url, '^https?://(www\\.)?', ''),
                 '/.*$', ''
