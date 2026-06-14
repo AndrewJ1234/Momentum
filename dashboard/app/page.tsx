@@ -42,6 +42,7 @@ interface Insight {
 interface Domain {
   domain: string;
   visit_count: number;
+  total_seconds: number;
   label: string;
   total_score: number;
   productive: number;
@@ -484,6 +485,100 @@ const ScoreTooltip = ({ active, payload, label, period }: ScoreTooltipProps) => 
     </div>
   );
 };
+
+function MostVisitedCard({ period }: { period: Period }) {
+  const [tab, setTab]         = useState<'current' | 'alltime'>('current');
+  const [current, setCurrent] = useState<Domain[] | null>(null);
+  const [alltime, setAlltime] = useState<Domain[] | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchDomains = useCallback(async (p: string): Promise<Domain[]> => {
+    const res  = await fetch(`${API}/top-domains?period=${p}&order_by=time&limit=5`, { headers: HEADERS });
+    const json = await res.json();
+    return json.domains ?? [];
+  }, []);
+
+  // Reload the current-period list whenever the overview period changes.
+  useEffect(() => {
+    let alive = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset to loading before re-fetch
+    setCurrent(null); setLoading(true);
+    fetchDomains(period)
+      .then(d => { if (alive) { setCurrent(d); setLoading(false); } })
+      .catch(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [period, fetchDomains]);
+
+  function toggle(next: 'current' | 'alltime') {
+    setTab(next);
+    if (next === 'alltime' && alltime === null) {
+      setLoading(true);
+      fetchDomains('alltime').then(d => { setAlltime(d); setLoading(false); }).catch(() => setLoading(false));
+    }
+  }
+
+  const domains = tab === 'alltime' ? (alltime ?? []) : (current ?? []);
+  const maxSecs = domains[0]?.total_seconds || 1;  // list is time-ordered → [0] is the max
+
+  const btnBase: React.CSSProperties = {
+    fontSize: 11, padding: '3px 10px', borderRadius: 20, border: 'none',
+    cursor: 'pointer', fontFamily: 'inherit', transition: 'background 0.15s, color 0.15s',
+  };
+
+  return (
+    <div className="card fade-up" style={{ padding: '24px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
+        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>Most Visited</div>
+        <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.05)', borderRadius: 20, padding: 3 }}>
+          <button style={{ ...btnBase, background: tab === 'current' ? 'rgba(255,255,255,0.1)' : 'transparent', color: tab === 'current' ? '#f0f0f2' : 'rgba(255,255,255,0.35)' }} onClick={() => toggle('current')}>
+            {period === 'daily' ? 'Today' : period === 'weekly' ? 'Week' : period === 'monthly' ? 'Month' : 'Year'}
+          </button>
+          <button style={{ ...btnBase, background: tab === 'alltime' ? 'rgba(255,255,255,0.1)' : 'transparent', color: tab === 'alltime' ? '#f0f0f2' : 'rgba(255,255,255,0.35)' }} onClick={() => toggle('alltime')}>
+            All time
+          </button>
+        </div>
+      </div>
+      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>Top 5 domains by time spent</div>
+      {loading ? (
+        <div style={{ color: 'rgba(255,255,255,0.15)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>Loading…</div>
+      ) : domains.length === 0 ? (
+        <div style={{ color: 'rgba(255,255,255,0.15)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>No data yet</div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {domains.map((d, i) => {
+            const pct = Math.round((d.total_seconds / maxSecs) * 100);
+            const color = d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.25)';
+            return (
+              <div key={d.domain} className="domain-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 6px' }}>
+                <div style={{
+                  width: 22, height: 22, borderRadius: 6,
+                  background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.07)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.3)', flexShrink: 0,
+                }}>{i + 1}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 500, color: '#f0f0f2', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {d.domain}
+                  </div>
+                  <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
+                    <div style={{ height: '100%', borderRadius: 999, width: `${pct}%`, background: color, transition: 'width 0.6s ease' }} />
+                  </div>
+                </div>
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{formatSeconds(d.total_seconds)}</div>
+                <div style={{
+                  fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 5,
+                  background: d.label === 'productive' ? 'rgba(52,211,153,0.1)' : d.label === 'unproductive' ? 'rgba(248,113,113,0.1)' : 'rgba(255,255,255,0.05)',
+                  color: d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.3)',
+                  letterSpacing: '0.02em',
+                }}>{d.label}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function TabCategoriesCard({ period, currentDomains }: { period: Period; currentDomains: Domain[] }) {
   const [donutPeriod, setDonutPeriod] = useState<'current' | 'alltime'>('current');
@@ -1226,49 +1321,7 @@ export default function Dashboard() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
 
               {/* Most visited */}
-              <div className="card fade-up" style={{ padding: '24px' }}>
-                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', marginBottom: 3 }}>Most Visited</div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>
-                  Top 5 domains {PERIOD_LABELS[period].toLowerCase()}
-                </div>
-                {loading ? null : domains.length === 0 ? (
-                  <div style={{ color: 'rgba(255,255,255,0.15)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>No data yet</div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    {domains.map((d, i) => {
-                      const maxVisits = domains[0]?.visit_count || 1;
-                      const pct = Math.round((d.visit_count / maxVisits) * 100);
-                      const color = d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.25)';
-                      return (
-                        <div key={d.domain} className="domain-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 6px' }}>
-                          <div style={{
-                            width: 22, height: 22, borderRadius: 6,
-                            background: 'rgba(255,255,255,0.05)',
-                            border: '1px solid rgba(255,255,255,0.07)',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.3)', flexShrink: 0,
-                          }}>{i + 1}</div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 500, color: '#f0f0f2', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {d.domain}
-                            </div>
-                            <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
-                              <div style={{ height: '100%', borderRadius: 999, width: `${pct}%`, background: color, transition: 'width 0.6s ease' }} />
-                            </div>
-                          </div>
-                          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }}>{d.visit_count}x</div>
-                          <div style={{
-                            fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 5,
-                            background: d.label === 'productive' ? 'rgba(52,211,153,0.1)' : d.label === 'unproductive' ? 'rgba(248,113,113,0.1)' : 'rgba(255,255,255,0.05)',
-                            color: d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.3)',
-                            letterSpacing: '0.02em',
-                          }}>{d.label}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              <MostVisitedCard period={period} />
 
               {/* Desktop Apps */}
               <div className="card fade-up" style={{ padding: '24px' }}>

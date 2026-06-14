@@ -13,6 +13,7 @@ router = APIRouter()
 def get_top_domains(
     period: str = Query(default="daily", enum=["daily", "weekly", "monthly", "yearly", "alltime"]),
     limit: int = Query(default=5, ge=1, le=20),
+    order_by: str = Query(default="visits", enum=["visits", "time"]),
     db: Session = Depends(get_db),
     _=Depends(verify_token)
 ):
@@ -25,6 +26,8 @@ def get_top_domains(
     else:
         time_filter = ""
 
+    order_col = "total_seconds" if order_by == "time" else "visit_count"
+
     rows = db.execute(text(f"""
         SELECT
             regexp_replace(
@@ -32,6 +35,7 @@ def get_top_domains(
                 '/.*$', ''
             ) AS domain,
             COUNT(*)            AS visit_count,
+            SUM(COALESCE(duration_seconds, 60)) AS total_seconds,
             MAX(label)          AS label,
             SUM(score)          AS total_score,
             COUNT(*) FILTER (WHERE score = 1)  AS productive,
@@ -40,7 +44,7 @@ def get_top_domains(
         WHERE url IS NOT NULL
           {time_filter}
         GROUP BY domain
-        ORDER BY visit_count DESC
+        ORDER BY {order_col} DESC
         LIMIT :limit
     """), {"limit": limit}).fetchall()
 
@@ -50,6 +54,7 @@ def get_top_domains(
             {
                 "domain":        row.domain,
                 "visit_count":   row.visit_count,
+                "total_seconds": float(row.total_seconds or 0),
                 "label":         row.label,
                 "total_score":   row.total_score,
                 "productive":    row.productive,
