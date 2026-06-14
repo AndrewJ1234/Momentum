@@ -161,6 +161,16 @@ async def generate_insight(stats: dict) -> dict:
     top_unprod = ", ".join(_to_domain(s) for s in stats.get("top_unproductive", [])[:3]) or "none"
     prod_pct   = round(stats["productive"] / stats["total_events"] * 100) if stats["total_events"] else 0
 
+    has_prod   = top_prod   != "none"
+    has_unprod = top_unprod != "none"
+
+    # Tie each field to real data. With no unproductive events, the model must not
+    # invent a distraction (it tends to reach for "Instagram"/"social media").
+    working_rule = (f"- working: what is going well; name {top_prod}" if has_prod
+                    else '- working: set to "" (no productive activity logged)')
+    habit_rule   = (f"- habit: the biggest distraction to cut; name ONLY one of: {top_unprod}" if has_unprod
+                    else '- habit: set to "" (there were NO unproductive events — do not name any app)')
+
     prompt = (
         "You are a productivity coach. Reply ONLY with a valid JSON object — no markdown, no explanation.\n"
         "Schema: {\"working\": \"str\", \"habit\": \"str\", \"tip\": \"str\"}\n\n"
@@ -171,9 +181,10 @@ async def generate_insight(stats: dict) -> dict:
         f"Top productive: {top_prod}\n"
         f"Top unproductive: {top_unprod}\n\n"
         "Rules — each value must be ONE short sentence, 15 words max, no URLs:\n"
-        "- working: what is going well (name the top productive app)\n"
-        "- habit: the single biggest distraction to reduce (name the top unproductive app)\n"
-        "- tip: one concrete action to take today\n"
+        f"{working_rule}\n"
+        f"{habit_rule}\n"
+        "- tip: one concrete, general action to take today\n"
+        "CRITICAL: only mention apps or sites named in the data above. Never invent app or site names.\n"
         "Output the JSON now:"
     )
     try:
@@ -185,6 +196,9 @@ async def generate_insight(stats: dict) -> dict:
             raw = response.json()["response"].strip()
             parsed = _parse_json_response(raw)
             if parsed and all(k in parsed for k in ("working", "habit", "tip")):
+                # Guardrail: never surface a fabricated field when there's no data behind it.
+                if not has_unprod: parsed["habit"]   = None
+                if not has_prod:   parsed["working"] = None
                 return parsed
             # Fallback: treat whole response as a tip
             return {"working": None, "habit": None, "tip": raw[:300] if raw else None}
