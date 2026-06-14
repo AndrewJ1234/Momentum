@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 const API     = 'http://127.0.0.1:8000';
 const TOKEN   = 'dev-token-123';
@@ -48,10 +49,17 @@ interface PeakHoursData {
   hours: Array<{ hour: number; avg_rating: number | null; days_recorded: number; is_peak: boolean }>;
   peak_hours: number[];
 }
+interface PeakInsight { peak: string | null; watch: string | null; action: string | null }
 interface AIInsight {
-  insight: string | null; peak_hour: number | null;
+  insight: PeakInsight | null; peak_hour: number | null;
   peak_rating: number | null; hours_analyzed: number; reason?: string;
 }
+
+const PEAK_SECTIONS = [
+  { key: 'peak'   as const, label: 'Peak Window', dot: '#34d399' },
+  { key: 'watch'  as const, label: 'Watch Out',   dot: '#f59e0b' },
+  { key: 'action' as const, label: 'Do This',     dot: '#818cf8' },
+];
 interface ScoreEntry {
   period_start: string; productivity_pct: number; total_events: number;
   productive: number; unproductive: number; neutral: number;
@@ -62,22 +70,22 @@ interface DayData {
 }
 
 // ── Tooltips ──────────────────────────────────────────────────────────────────
-function CellTooltip({ date, hour, rating, rect, corrHour }: {
-  date: string; hour: number; rating: number; rect: DOMRect;
+function CellTooltip({ date, hour, rating, x, y, corrHour }: {
+  date: string; hour: number; rating: number; x: number; y: number;
   corrHour?: CorrelationHour;
 }) {
   const width = 190;
   const vw    = typeof window !== 'undefined' ? window.innerWidth : 1200;
-  let left    = rect.left + rect.width / 2;
-  if (left - width / 2 < 8)      left = width / 2 + 8;
-  if (left + width / 2 > vw - 8) left = vw - width / 2 - 8;
-  const above = rect.top > 200;
-  const top   = above ? rect.top - 8 : rect.bottom + 8;
+  const vh    = typeof window !== 'undefined' ? window.innerHeight : 800;
+  let left    = x + 14;
+  if (left + width > vw - 8) left = x - width - 14;
+  let top     = y - 12;
+  if (top < 8) top = y + 20;
+  if (top + 130 > vh - 8) top = y - 130;
   const d     = new Date(date + 'T12:00:00');
   return (
     <div style={{
       position: 'fixed', top, left,
-      transform: above ? 'translateX(-50%) translateY(-100%)' : 'translateX(-50%)',
       zIndex: 2000, background: 'rgba(14,14,18,0.98)', backdropFilter: 'blur(16px)',
       border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '12px 14px',
       width, boxShadow: '0 12px 48px rgba(0,0,0,0.7)', pointerEvents: 'none', fontSize: 12,
@@ -99,17 +107,19 @@ function CellTooltip({ date, hour, rating, rect, corrHour }: {
   );
 }
 
-function DayTip({ day, rect }: { day: DayData; rect: DOMRect }) {
+function DayTip({ day, x, y }: { day: DayData; x: number; y: number }) {
   const width = 200;
   const vw    = typeof window !== 'undefined' ? window.innerWidth : 1200;
-  let left    = rect.left + rect.width / 2;
-  if (left - width / 2 < 8)      left = width / 2 + 8;
-  if (left + width / 2 > vw - 8) left = vw - width / 2 - 8;
+  const vh    = typeof window !== 'undefined' ? window.innerHeight : 800;
+  let left    = x + 14;
+  if (left + width > vw - 8) left = x - width - 14;
+  let top     = y - 12;
+  if (top < 8) top = y + 20;
+  if (top + 110 > vh - 8) top = y - 110;
   const d = new Date(day.date + 'T12:00:00');
   return (
     <div style={{
-      position: 'fixed', top: rect.top - 8, left,
-      transform: 'translateX(-50%) translateY(-100%)',
+      position: 'fixed', top, left,
       zIndex: 2000, background: 'rgba(14,14,18,0.98)', backdropFilter: 'blur(16px)',
       border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '12px 14px',
       width, boxShadow: '0 12px 48px rgba(0,0,0,0.7)', pointerEvents: 'none', fontSize: 12,
@@ -132,16 +142,18 @@ function DayTip({ day, rect }: { day: DayData; rect: DOMRect }) {
   );
 }
 
-function BarTip({ hour, rect }: { hour: CorrelationHour; rect: DOMRect }) {
+function BarTip({ hour, x, y }: { hour: CorrelationHour; x: number; y: number }) {
   const width = 170;
   const vw    = typeof window !== 'undefined' ? window.innerWidth : 1200;
-  let left    = rect.left + rect.width / 2;
-  if (left - width / 2 < 8)      left = width / 2 + 8;
-  if (left + width / 2 > vw - 8) left = vw - width / 2 - 8;
+  const vh    = typeof window !== 'undefined' ? window.innerHeight : 800;
+  let left    = x + 14;
+  if (left + width > vw - 8) left = x - width - 14;
+  let top     = y - 12;
+  if (top < 8) top = y + 20;
+  if (top + 100 > vh - 8) top = y - 100;
   return (
     <div style={{
-      position: 'fixed', top: rect.top - 8, left,
-      transform: 'translateX(-50%) translateY(-100%)',
+      position: 'fixed', top, left,
       zIndex: 2000, background: 'rgba(14,14,18,0.98)', backdropFilter: 'blur(16px)',
       border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '12px 14px',
       width, boxShadow: '0 12px 48px rgba(0,0,0,0.7)', pointerEvents: 'none', fontSize: 12,
@@ -178,16 +190,25 @@ export default function PeakHoursHeatmap() {
   const [scores, setScores]       = useState<ScoreEntry[]>([]);
   const [loading, setLoading]     = useState(true);
   const [toggling, setToggling]   = useState(false);
-  const [cellTip, setCellTip]     = useState<{ date: string; hour: number; rating: number; rect: DOMRect } | null>(null);
-  const [dayTip, setDayTip]       = useState<{ day: DayData; rect: DOMRect } | null>(null);
-  const [barTip, setBarTip]       = useState<{ hour: CorrelationHour; rect: DOMRect } | null>(null);
+  const [cellTip, setCellTip]     = useState<{ date: string; hour: number; rating: number; x: number; y: number } | null>(null);
+  const [dayTip, setDayTip]       = useState<{ day: DayData; x: number; y: number } | null>(null);
+  const [barTip, setBarTip]       = useState<{ hour: CorrelationHour; x: number; y: number } | null>(null);
   const hideTimer                 = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const startHide  = () => { hideTimer.current = setTimeout(() => setDayTip(null), 120); };
+  const startHide  = () => { hideTimer.current = setTimeout(() => setDayTip(null), 80); };
   const cancelHide = () => { if (hideTimer.current) clearTimeout(hideTimer.current); };
 
+  // Tooltips render into document.body so position:fixed is viewport-relative,
+  // unaffected by transformed ancestors (e.g. the .fade-up wrapper).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  const portal = (node: ReactNode) => (mounted ? createPortal(node, document.body) : null);
+
+  // Logical day starts at 4am — before 4am still counts as the previous day.
   const _now  = new Date();
-  const today = `${_now.getFullYear()}-${String(_now.getMonth()+1).padStart(2,'0')}-${String(_now.getDate()).padStart(2,'0')}`;
+  const _logical = new Date(_now);
+  if (_now.getHours() < 4) _logical.setDate(_logical.getDate() - 1);
+  const today = `${_logical.getFullYear()}-${String(_logical.getMonth()+1).padStart(2,'0')}-${String(_logical.getDate()).padStart(2,'0')}`;
 
   const fetchAll = useCallback(async (v: ViewPeriod) => {
     setLoading(true);
@@ -302,9 +323,9 @@ export default function PeakHoursHeatmap() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {cellTip && <CellTooltip {...cellTip} corrHour={corrMap[cellTip.hour]} />}
-      {dayTip  && <DayTip day={dayTip.day} rect={dayTip.rect} />}
-      {barTip  && <BarTip hour={barTip.hour} rect={barTip.rect} />}
+      {cellTip && portal(<CellTooltip {...cellTip} corrHour={corrMap[cellTip.hour]} />)}
+      {dayTip  && portal(<DayTip day={dayTip.day} x={dayTip.x} y={dayTip.y} />)}
+      {barTip  && portal(<BarTip hour={barTip.hour} x={barTip.x} y={barTip.y} />)}
 
       {/* ── 1. Focus Heatmap (horizontal: days = rows, hours = columns) ───── */}
       <div className="card" style={{ padding: '24px' }}>
@@ -380,7 +401,8 @@ export default function PeakHoursHeatmap() {
                       return (
                         <div
                           key={h}
-                          onMouseEnter={rating !== undefined ? e => setCellTip({ date, hour: h, rating, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() }) : undefined}
+                          onMouseEnter={rating !== undefined ? e => setCellTip({ date, hour: h, rating, x: e.clientX, y: e.clientY }) : undefined}
+                          onMouseMove={rating !== undefined ? e => setCellTip(p => p ? { ...p, x: e.clientX, y: e.clientY } : null) : undefined}
                           onMouseLeave={() => setCellTip(null)}
                           style={{
                             width: 22, height: 18, borderRadius: 4,
@@ -423,32 +445,36 @@ export default function PeakHoursHeatmap() {
       </div>
 
       {/* ── 2. Correlation + AI ───────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'stretch' }}>
 
         {/* Correlation */}
-        <div className="card" style={{ padding: '24px' }}>
+        <div className="card" style={{ padding: '24px', display: 'flex', flexDirection: 'column' }}>
           <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', marginBottom: 3 }}>Correlation</div>
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>Focus rating vs productivity by hour</div>
 
           {loading || corr.filter(h => h.avg_rating != null || h.productivity_pct != null).length === 0 ? (
-            <div style={{ height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>
+            <div style={{ flex: 1, minHeight: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>
               {loading ? 'Loading…' : 'No data yet'}
             </div>
           ) : (
             <>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 80 }}>
+              {/* Chart grows to fill the card so it stays balanced with the AI panel beside it */}
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, flex: 1, minHeight: 150 }}>
                 {corr.map(h => {
                   const has = h.avg_rating != null || h.productivity_pct != null;
                   if (!has) return <div key={h.hour} style={{ flex: 1 }} />;
                   const isPeak = peakSet.has(h.hour);
-                  const fH = h.avg_rating     != null ? Math.round((h.avg_rating / 4) * 66) + 14 : 0;
-                  const pH = h.productivity_pct != null ? Math.round((h.productivity_pct / 100) * 66) + 14 : 0;
+                  // Percentage of the (now taller) container; each metric caps at ~46% so the
+                  // stacked focus + productivity bars never overflow.
+                  const fH = h.avg_rating     != null ? Math.max(5, Math.round((h.avg_rating / 4) * 46)) : 0;
+                  const pH = h.productivity_pct != null ? Math.max(5, Math.round((h.productivity_pct / 100) * 46)) : 0;
                   return (
-                    <div key={h.hour} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 1, cursor: 'pointer' }}
-                      onMouseEnter={e => setBarTip({ hour: h, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })}
+                    <div key={h.hour} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 2, cursor: 'pointer' }}
+                      onMouseEnter={e => setBarTip({ hour: h, x: e.clientX, y: e.clientY })}
+                      onMouseMove={e => setBarTip(p => p ? { ...p, x: e.clientX, y: e.clientY } : null)}
                       onMouseLeave={() => setBarTip(null)}>
-                      {h.avg_rating != null && <div style={{ height: fH, background: isPeak ? '#6366f1' : 'rgba(99,102,241,0.35)', borderRadius: '3px 3px 0 0', transition: 'height 0.3s' }} />}
-                      {h.productivity_pct != null && <div style={{ height: pH, background: isPeak ? '#34d399' : 'rgba(52,211,153,0.3)', borderRadius: '3px 3px 0 0', transition: 'height 0.3s' }} />}
+                      {h.avg_rating != null && <div style={{ height: `${fH}%`, background: isPeak ? '#6366f1' : 'rgba(99,102,241,0.35)', borderRadius: '3px 3px 0 0', transition: 'height 0.3s' }} />}
+                      {h.productivity_pct != null && <div style={{ height: `${pH}%`, background: isPeak ? '#34d399' : 'rgba(52,211,153,0.3)', borderRadius: '3px 3px 0 0', transition: 'height 0.3s' }} />}
                     </div>
                   );
                 })}
@@ -489,7 +515,7 @@ export default function PeakHoursHeatmap() {
               </div>
               <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.25)' }}>Analyzing your patterns…</div>
             </div>
-          ) : aiData?.insight ? (
+          ) : aiData?.insight && (aiData.insight.peak || aiData.insight.watch || aiData.insight.action) ? (
             <>
               {aiData.peak_hour != null && (
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.25)', borderRadius: 8, padding: '5px 10px', marginBottom: 14 }}>
@@ -499,7 +525,21 @@ export default function PeakHoursHeatmap() {
                   </span>
                 </div>
               )}
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, margin: 0, letterSpacing: '-0.1px' }}>{aiData.insight}</p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {PEAK_SECTIONS.filter(s => aiData.insight![s.key]).map(s => (
+                  <div key={s.key} style={{
+                    background: '#0e0e0f', border: '0.5px solid rgba(255,255,255,0.08)',
+                    borderRadius: 10, padding: '11px 13px',
+                    display: 'flex', flexDirection: 'column', gap: 6,
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: s.dot, flexShrink: 0 }} />
+                      <span style={{ fontSize: 10, fontWeight: 600, color: s.dot, letterSpacing: '0.1em', textTransform: 'uppercase' }}>{s.label}</span>
+                    </div>
+                    <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)', lineHeight: 1.55, margin: 0, letterSpacing: '-0.1px' }}>{aiData.insight![s.key]}</p>
+                  </div>
+                ))}
+              </div>
               <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.06)', fontSize: 11, color: 'rgba(255,255,255,0.2)' }}>
                 {aiData.hours_analyzed} hours · {DAYS[view]}-day window
               </div>
@@ -560,7 +600,8 @@ export default function PeakHoursHeatmap() {
                         const isFuture = date ? date > today : false;
                         return (
                           <div key={di}
-                            onMouseEnter={day ? e => { cancelHide(); setDayTip({ day, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() }); } : undefined}
+                            onMouseEnter={day ? e => { cancelHide(); setDayTip({ day, x: e.clientX, y: e.clientY }); } : undefined}
+                            onMouseMove={day ? e => { cancelHide(); setDayTip(p => p ? { ...p, x: e.clientX, y: e.clientY } : { day, x: e.clientX, y: e.clientY }); } : undefined}
                             onMouseLeave={day ? startHide : undefined}
                             style={{
                               width: ACT_CELL, height: ACT_CELL, borderRadius: view === 'yearly' ? 2 : 3,
