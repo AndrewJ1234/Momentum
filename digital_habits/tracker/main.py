@@ -49,7 +49,7 @@ def flush_to_api():
             headers={"Authorization": f"Bearer {API_TOKEN}"},
             timeout=10,
         )
-        if response.ok:
+        if response.is_success:
             print(f"[Momentum] Flushed {len(session_buffer)} sessions")
             session_buffer = []
         else:
