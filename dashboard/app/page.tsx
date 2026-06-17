@@ -1,11 +1,14 @@
 'use client';
 
 import { useEffect, useState, useRef, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   ComposedChart, AreaChart, Area, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   ReferenceLine,
 } from 'recharts';
 import PeakHoursHeatmap from './components/PeakHoursHeatmap';
+import { useAuth } from './contexts/AuthContext';
+import Loader from './components/Loader';
 
 const API      = 'http://127.0.0.1:8000';
 const TOKEN    = 'dev-token-123';
@@ -200,7 +203,7 @@ function PageLoader({ visible }: { visible: boolean }) {
       position: 'fixed',
       inset: 0,
       zIndex: 999,
-      background: '#0f0f12',
+      background: 'var(--page-bg)',
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
@@ -220,19 +223,12 @@ function PageLoader({ visible }: { visible: boolean }) {
           0%, 100% { box-shadow: 0 0 0px rgba(99,102,241,0),   0 0 0px rgba(139,92,246,0); }
           50%       { box-shadow: 0 0 32px rgba(99,102,241,0.5), 0 0 64px rgba(139,92,246,0.2); }
         }
-        @keyframes spinArc {
-          from { transform: rotate(0deg); }
-          to   { transform: rotate(360deg); }
-        }
         @keyframes quoteIn {
           from { opacity: 0; transform: translateY(10px); }
           to   { opacity: 1; transform: translateY(0); }
         }
         .bolt-pulse {
           animation: boltPulse 1.6s ease-in-out infinite, boltGlow 1.6s ease-in-out infinite;
-        }
-        .spin-arc {
-          animation: spinArc 1.1s linear infinite;
         }
         .quote-in {
           animation: quoteIn 0.7s cubic-bezier(0.16,1,0.3,1) forwards;
@@ -254,28 +250,16 @@ function PageLoader({ visible }: { visible: boolean }) {
       <div className="quote-in" style={{ textAlign: 'center', maxWidth: 480, padding: '0 32px', marginBottom: 40 }}>
         <p style={{
           fontSize: 18, fontWeight: 600, letterSpacing: '-0.4px', lineHeight: 1.5,
-          color: '#f0f0f2', margin: '0 0 12px',
+          color: 'var(--text-primary)', margin: '0 0 12px',
         }}>
           &ldquo;{quote.text}&rdquo;
         </p>
-        <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', margin: 0 }}>
+        <p style={{ fontSize: 13, color: 'var(--text-subtle)', margin: 0 }}>
           — {quote.author}
         </p>
       </div>
 
-      {/* Arc spinner */}
-      <div style={{ position: 'relative', width: 32, height: 32 }}>
-        <div style={{
-          position: 'absolute', inset: 0, borderRadius: '50%',
-          border: '2px solid rgba(255,255,255,0.06)',
-        }} />
-        <div className="spin-arc" style={{
-          position: 'absolute', inset: 0, borderRadius: '50%',
-          border: '2px solid transparent',
-          borderTopColor: '#6366f1',
-          borderRightColor: 'rgba(99,102,241,0.3)',
-        }} />
-      </div>
+      <Loader />
     </div>
   );
 }
@@ -285,15 +269,7 @@ function InsightUnavailable({ reason }: { reason: 'offline' | 'no-data' | 'loadi
   if (reason === 'loading') {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '28px 0' }}>
-        <div style={{ position: 'relative', width: 24, height: 24 }}>
-          <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.06)' }} />
-          <div className="spin-arc" style={{
-            position: 'absolute', inset: 0, borderRadius: '50%',
-            border: '2px solid transparent',
-            borderTopColor: '#6366f1',
-            borderRightColor: 'rgba(99,102,241,0.3)',
-          }} />
-        </div>
+        <Loader size="sm" />
       </div>
     );
   }
@@ -304,17 +280,17 @@ function InsightUnavailable({ reason }: { reason: 'offline' | 'no-data' | 'loadi
     }}>
       <div style={{
         width: 40, height: 40, borderRadius: 10,
-        background: 'rgba(255,255,255,0.04)',
-        border: '1px solid rgba(255,255,255,0.07)',
+        background: 'var(--surface)',
+        border: '1px solid var(--card-border)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         fontSize: 18, opacity: 0.4,
       }}>
         {reason === 'offline' ? '🔌' : '✦'}
       </div>
-      <div style={{ fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.3)' }}>
+      <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-subtle)' }}>
         {reason === 'offline' ? 'AI unavailable' : 'No insight yet'}
       </div>
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.18)', textAlign: 'center', lineHeight: 1.6, maxWidth: 200 }}>
+      <div style={{ fontSize: 11, color: 'var(--text-subtle)', textAlign: 'center', lineHeight: 1.6, maxWidth: 200 }}>
         {reason === 'offline'
           ? 'Ollama is not running. Start it to enable AI insights.'
           : 'Not enough data to generate an insight.'}
@@ -381,8 +357,8 @@ function InsightCards({ data }: { data: StructuredInsight }) {
         const isHidden  = hidden[s.key];
         return (
           <div key={s.key} style={{
-            flex: 1, background: '#0e0e0f',
-            border: '0.5px solid rgba(255,255,255,0.08)',
+            flex: 1, background: 'var(--card-bg)',
+            border: '1px solid var(--card-border)',
             borderRadius: 12, padding: 14,
             display: 'flex', flexDirection: 'column', gap: 8,
           }}>
@@ -390,11 +366,11 @@ function InsightCards({ data }: { data: StructuredInsight }) {
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: s.dot, flexShrink: 0, display: 'inline-block' }} />
               <span style={{ fontSize: 10, fontWeight: 600, color: s.dot, letterSpacing: '0.1em', textTransform: 'uppercase' }}>{s.label}</span>
             </div>
-            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.48)', lineHeight: 1.6, margin: 0 }}>{text}</p>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6, margin: 0 }}>{text}</p>
             {resp && !isHidden && (
               <p style={{
-                fontSize: 13, color: 'rgba(255,255,255,0.72)', lineHeight: 1.65, margin: 0,
-                borderTop: '0.5px solid rgba(255,255,255,0.07)', paddingTop: 8, whiteSpace: 'pre-wrap',
+                fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.65, margin: 0,
+                borderTop: '1px solid var(--divider)', paddingTop: 8, whiteSpace: 'pre-wrap',
               }}>{resp}</p>
             )}
             <button
@@ -404,9 +380,9 @@ function InsightCards({ data }: { data: StructuredInsight }) {
                 alignSelf: 'flex-start', marginTop: 4,
                 fontSize: 11, cursor: isLoading ? 'default' : 'pointer',
                 fontFamily: 'inherit', background: 'transparent',
-                border: '0.5px solid rgba(255,255,255,0.13)',
+                border: '1px solid var(--card-border)',
                 borderRadius: 20, padding: '5px 11px',
-                color: 'rgba(255,255,255,0.4)',
+                color: 'var(--text-label)',
                 opacity: isLoading ? 0.4 : 1, transition: 'opacity 0.15s',
               }}
             >
@@ -438,22 +414,22 @@ const ScoreTooltip = ({ active, payload, label, period }: ScoreTooltipProps) => 
     { color: '#888780', label: 'Neutral',       value: neut?.value   ?? 0 },
     { color: '#f87171', label: 'Unproductive',  value: unprod?.value ?? 0 },
   ] : cumul ? [
-    { color: '#6366f1', label: 'Cumulative score', value: cumul.value },
+    { color: 'var(--accent)', label: 'Cumulative score', value: cumul.value },
   ] : [];
   if (!rows.length) return null;
   return (
     <div style={{
-      background: 'rgba(18,18,22,0.97)',
+      background: 'var(--card-bg)',
       backdropFilter: 'blur(16px)',
-      border: '1px solid rgba(255,255,255,0.1)',
+      border: '1px solid var(--card-border)',
       borderRadius: 10,
       padding: '10px 14px',
       fontSize: 12,
-      color: '#fff',
-      boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+      color: 'var(--text-primary)',
+      boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
       minWidth: 160,
     }}>
-      <div style={{ color: 'rgba(255,255,255,0.4)', marginBottom: 10, fontSize: 11, fontWeight: 500 }}>
+      <div style={{ color: 'var(--text-label)', marginBottom: 10, fontSize: 11, fontWeight: 500 }}>
         {formatLabel(label, period)}
       </div>
       {rows.map((row, i) => (
@@ -465,19 +441,19 @@ const ScoreTooltip = ({ active, payload, label, period }: ScoreTooltipProps) => 
             width: 10, height: 10, borderRadius: 2,
             background: row.color, flexShrink: 0, opacity: 0.9,
           }} />
-          <span style={{ color: 'rgba(255,255,255,0.55)', flex: 1 }}>{row.label}</span>
-          <span style={{ fontWeight: 600, color: '#fff' }}>{row.value}</span>
+          <span style={{ color: 'var(--text-muted)', flex: 1 }}>{row.label}</span>
+          <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{row.value}</span>
         </div>
       ))}
       {prod && (
         <div style={{
           marginTop: 8, paddingTop: 8,
-          borderTop: '1px solid rgba(255,255,255,0.07)',
+          borderTop: '1px solid var(--divider)',
           display: 'flex', justifyContent: 'space-between',
-          fontSize: 11, color: 'rgba(255,255,255,0.35)',
+          fontSize: 11, color: 'var(--text-muted)',
         }}>
           <span>Total</span>
-          <span style={{ color: '#fff', fontWeight: 600 }}>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
             {(prod?.value ?? 0) + (neut?.value ?? 0) + (unprod?.value ?? 0)}
           </span>
         </div>
@@ -528,47 +504,47 @@ function MostVisitedCard({ period }: { period: Period }) {
   return (
     <div className="card fade-up" style={{ padding: '24px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
-        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>Most Visited</div>
-        <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.05)', borderRadius: 20, padding: 3 }}>
-          <button style={{ ...btnBase, background: tab === 'current' ? 'rgba(255,255,255,0.1)' : 'transparent', color: tab === 'current' ? '#f0f0f2' : 'rgba(255,255,255,0.35)' }} onClick={() => toggle('current')}>
+        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: 'var(--text-primary)' }}>Most Visited</div>
+        <div style={{ display: 'flex', gap: 4, background: 'var(--surface)', borderRadius: 20, padding: 3 }}>
+          <button style={{ ...btnBase, background: tab === 'current' ? 'var(--surface-2)' : 'transparent', color: tab === 'current' ? 'var(--text-primary)' : 'var(--text-muted)' }} onClick={() => toggle('current')}>
             {period === 'daily' ? 'Today' : period === 'weekly' ? 'Week' : period === 'monthly' ? 'Month' : 'Year'}
           </button>
-          <button style={{ ...btnBase, background: tab === 'alltime' ? 'rgba(255,255,255,0.1)' : 'transparent', color: tab === 'alltime' ? '#f0f0f2' : 'rgba(255,255,255,0.35)' }} onClick={() => toggle('alltime')}>
+          <button style={{ ...btnBase, background: tab === 'alltime' ? 'var(--surface-2)' : 'transparent', color: tab === 'alltime' ? 'var(--text-primary)' : 'var(--text-muted)' }} onClick={() => toggle('alltime')}>
             All time
           </button>
         </div>
       </div>
-      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>Top 5 domains by time spent</div>
+      <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 20 }}>Top 5 domains by time spent</div>
       {loading ? (
-        <div style={{ color: 'rgba(255,255,255,0.15)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>Loading…</div>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0' }}><Loader size="sm" /></div>
       ) : domains.length === 0 ? (
-        <div style={{ color: 'rgba(255,255,255,0.15)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>No data yet</div>
+        <div style={{ color: 'var(--text-subtle)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>No data yet</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {domains.map((d, i) => {
             const pct = Math.round((d.total_seconds / maxSecs) * 100);
-            const color = d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.25)';
+            const color = d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : '#888888';
             return (
               <div key={d.domain} className="domain-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 6px' }}>
                 <div style={{
                   width: 22, height: 22, borderRadius: 6,
-                  background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.07)',
+                  background: 'var(--surface)', border: '1px solid var(--card-border)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.3)', flexShrink: 0,
+                  fontSize: 11, fontWeight: 600, color: 'var(--text-subtle)', flexShrink: 0,
                 }}>{i + 1}</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, color: '#f0f0f2', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {d.domain}
                   </div>
-                  <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
+                  <div style={{ height: 3, background: 'var(--surface-2)', borderRadius: 999, overflow: 'hidden' }}>
                     <div style={{ height: '100%', borderRadius: 999, width: `${pct}%`, background: color, transition: 'width 0.6s ease' }} />
                   </div>
                 </div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{formatSeconds(d.total_seconds)}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-subtle)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{formatSeconds(d.total_seconds)}</div>
                 <div style={{
                   fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 5,
-                  background: d.label === 'productive' ? 'rgba(52,211,153,0.1)' : d.label === 'unproductive' ? 'rgba(248,113,113,0.1)' : 'rgba(255,255,255,0.05)',
-                  color: d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.3)',
+                  background: d.label === 'productive' ? 'rgba(52,211,153,0.1)' : d.label === 'unproductive' ? 'rgba(248,113,113,0.1)' : 'var(--surface)',
+                  color: d.label === 'productive' ? '#34d399' : d.label === 'unproductive' ? '#f87171' : 'var(--text-subtle)',
                   letterSpacing: '0.02em',
                 }}>{d.label}</div>
               </div>
@@ -609,19 +585,19 @@ function TabCategoriesCard({ period, currentDomains }: { period: Period; current
   return (
     <div className="card fade-up" style={{ padding: '24px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
-        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>Tab Categories</div>
-        <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.05)', borderRadius: 20, padding: 3 }}>
-          <button style={{ ...btnBase, background: donutPeriod === 'current' ? 'rgba(255,255,255,0.1)' : 'transparent', color: donutPeriod === 'current' ? '#f0f0f2' : 'rgba(255,255,255,0.35)' }} onClick={() => toggle('current')}>
+        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: 'var(--text-primary)' }}>Tab Categories</div>
+        <div style={{ display: 'flex', gap: 4, background: 'var(--surface)', borderRadius: 20, padding: 3 }}>
+          <button style={{ ...btnBase, background: donutPeriod === 'current' ? 'var(--surface-2)' : 'transparent', color: donutPeriod === 'current' ? 'var(--text-primary)' : 'var(--text-muted)' }} onClick={() => toggle('current')}>
             {period === 'daily' ? 'Today' : period === 'weekly' ? 'Week' : period === 'monthly' ? 'Month' : 'Year'}
           </button>
-          <button style={{ ...btnBase, background: donutPeriod === 'alltime' ? 'rgba(255,255,255,0.1)' : 'transparent', color: donutPeriod === 'alltime' ? '#f0f0f2' : 'rgba(255,255,255,0.35)' }} onClick={() => toggle('alltime')}>
+          <button style={{ ...btnBase, background: donutPeriod === 'alltime' ? 'var(--surface-2)' : 'transparent', color: donutPeriod === 'alltime' ? 'var(--text-primary)' : 'var(--text-muted)' }} onClick={() => toggle('alltime')}>
             All time
           </button>
         </div>
       </div>
-      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>Top domains by visit share</div>
+      <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 20 }}>Top domains by visit share</div>
       {alltimeLoading ? (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120, color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>Loading…</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120 }}><Loader size="sm" /></div>
       ) : (
         <TabCategoryDonut domains={donutPeriod === 'alltime' ? alltimeDomains : currentDomains} />
       )}
@@ -630,14 +606,14 @@ function TabCategoriesCard({ period, currentDomains }: { period: Period; current
 }
 
 function TabCategoryDonut({ domains }: { domains: Domain[] }) {
-  const COLORS = ['#6366f1', '#f59e0b', '#34d399', '#f87171', '#a78bfa'];
+  const COLORS = ['var(--accent)', '#f59e0b', '#34d399', '#f87171', 'var(--accent-light)'];
   const [hovered, setHovered] = useState<number | null>(null);
   const top5 = domains.slice(0, 5);
   const total = top5.reduce((s, d) => s + d.visit_count, 0);
 
   if (total === 0) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120, color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120, color: 'var(--text-subtle)', fontSize: 13 }}>
         No data yet
       </div>
     );
@@ -662,7 +638,7 @@ function TabCategoryDonut({ domains }: { domains: Domain[] }) {
     <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
       <svg width={128} height={128} viewBox="0 0 128 128" style={{ flexShrink: 0 }}
         onMouseLeave={() => setHovered(null)}>
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth={sw} />
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--surface-2)" strokeWidth={sw} />
         {slices.map((s, i) => (
           <circle key={i} cx={cx} cy={cy} r={r} fill="none"
             stroke={s.color}
@@ -681,12 +657,12 @@ function TabCategoryDonut({ domains }: { domains: Domain[] }) {
         {h ? (
           <>
             <text x={cx} y={cy - 4} textAnchor="middle" fill={h.color} fontSize={19} fontWeight={700} fontFamily="inherit">{h.pct}%</text>
-            <text x={cx} y={cy + 13} textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize={8.5} fontFamily="inherit">{h.visits} visit{h.visits !== 1 ? 's' : ''}</text>
+            <text x={cx} y={cy + 13} textAnchor="middle" fill="var(--text-muted)" fontSize={8.5} fontFamily="inherit">{h.visits} visit{h.visits !== 1 ? 's' : ''}</text>
           </>
         ) : (
           <>
-            <text x={cx} y={cy - 4} textAnchor="middle" fill="rgba(255,255,255,0.85)" fontSize={20} fontWeight={700} fontFamily="inherit">{total}</text>
-            <text x={cx} y={cy + 13} textAnchor="middle" fill="rgba(255,255,255,0.3)" fontSize={9} fontFamily="inherit">visits</text>
+            <text x={cx} y={cy - 4} textAnchor="middle" fill="var(--text-primary)" fontSize={20} fontWeight={700} fontFamily="inherit">{total}</text>
+            <text x={cx} y={cy + 13} textAnchor="middle" fill="var(--text-subtle)" fontSize={9} fontFamily="inherit">visits</text>
           </>
         )}
       </svg>
@@ -701,8 +677,8 @@ function TabCategoryDonut({ domains }: { domains: Domain[] }) {
               transition: 'opacity 0.15s ease',
             }}>
             <div style={{ width: 8, height: 8, borderRadius: 2, background: s.color, flexShrink: 0 }} />
-            <div style={{ flex: 1, fontSize: 12, color: 'rgba(255,255,255,0.65)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.domain}</div>
-            <div style={{ fontSize: 11, color: hovered === i ? s.color : 'rgba(255,255,255,0.35)', flexShrink: 0, transition: 'color 0.15s ease' }}>{s.pct}%</div>
+            <div style={{ flex: 1, fontSize: 12, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.domain}</div>
+            <div style={{ fontSize: 11, color: hovered === i ? s.color : 'var(--text-muted)', flexShrink: 0, transition: 'color 0.15s ease' }}>{s.pct}%</div>
           </div>
         ))}
       </div>
@@ -711,6 +687,14 @@ function TabCategoryDonut({ domains }: { domains: Domain[] }) {
 }
 
 export default function Dashboard() {
+  const { user, isLoading: authLoading, logout } = useAuth();
+  const router = useRouter();
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !user) router.replace('/login');
+  }, [authLoading, user, router]);
+
   const [period, setPeriod]       = useState<Period>('daily');
   const [scores, setScores]       = useState<ScoreEntry[]>([]);
   const [insight, setInsight]     = useState<Insight | null>(null);
@@ -722,7 +706,7 @@ export default function Dashboard() {
   const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [activeNav, setActiveNav]   = useState<'overview' | 'goals' | 'focus' | 'reminders'>('overview');
+  const [activeNav, setActiveNav]   = useState<'overview' | 'goals' | 'focus' | 'reminders' | 'settings'>('overview');
   const [showAddGoal, setShowAddGoal] = useState(false);
   const [addForm, setAddForm]         = useState({ domain: '', label: '', limit_minutes: 60 });
   const [goalSaving, setGoalSaving]   = useState(false);
@@ -748,6 +732,25 @@ export default function Dashboard() {
   const [editingGoal, setEditingGoal] = useState<string | null>(null);
   const [editLimit, setEditLimit]     = useState('');
   const mountedRef = useRef(false);
+
+  // Settings
+  const [settingsSection, setSettingsSection] = useState<'account' | 'appearance' | 'dashboard' | 'privacy'>('account');
+  const [settings, setSettings] = useState({
+    displayName: '', email: '',
+    theme: 'dark' as 'dark' | 'light' | 'system',
+    accentColor: '#6366f1', accentLight: '#8b5cf6',
+    showAIInsights: true, showTrend: true,
+    showMostVisited: true, showDesktopApps: true, showTabCategories: true,
+    trackIncognito: false,
+  });
+
+  const updateSettings = (patch: Partial<typeof settings>) => {
+    setSettings(prev => {
+      const next = { ...prev, ...patch };
+      localStorage.setItem('momentum-settings', JSON.stringify(next));
+      return next;
+    });
+  };
 
   const dataCache    = useRef<Partial<Record<Period, { scores: ScoreEntry[]; domains: Domain[]; apps: AppUsage[]; fetchedAt: number }>>>({});
   const insightCache = useRef<Partial<Record<Period, { insight: Insight | null; insightError: boolean; fetchedAt: number }>>>({});
@@ -777,7 +780,29 @@ export default function Dashboard() {
     });
   }, []);
 
-  // Period change — use cache when warm, full loader when cold.
+  // Restore persisted settings, apply accent color and theme on mount
+  useEffect(() => {
+    const applyTheme = (theme: string) => {
+      const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    };
+
+    const saved = localStorage.getItem('momentum-settings');
+    if (!saved) {
+      applyTheme('dark');
+      return;
+    }
+    try {
+      const s = JSON.parse(saved);
+      setSettings(prev => ({ ...prev, ...s }));
+      if (s.accentColor) document.documentElement.style.setProperty('--accent', s.accentColor);
+      if (s.accentLight) document.documentElement.style.setProperty('--accent-light', s.accentLight);
+      applyTheme(s.theme || 'dark');
+    } catch {
+      applyTheme('dark');
+    }
+  }, []);
+
   useEffect(() => {
     if (!mountedRef.current) {
       mountedRef.current = true;
@@ -964,12 +989,29 @@ export default function Dashboard() {
   const now = new Date();
   const dateStr = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
+  // While checking auth, show a minimal loading screen
+  if (authLoading || !user) {
+    return (
+      <div style={{
+        minHeight: '100vh', background: 'var(--page-bg)',
+        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 20,
+      }}>
+        <div style={{
+          width: 40, height: 40, borderRadius: 11,
+          background: 'linear-gradient(135deg, var(--accent), var(--accent-light))',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18,
+        }}>⚡</div>
+        <Loader />
+      </div>
+    );
+  }
+
   return (
     <div style={{
       minHeight: '100vh',
-      background: '#0f0f12',
+      background: 'var(--page-bg)',
       fontFamily: '"SF Pro Display", -apple-system, BlinkMacSystemFont, sans-serif',
-      color: '#f0f0f2',
+      color: 'var(--text-primary)',
       WebkitFontSmoothing: 'antialiased',
     }}>
       <PageLoader visible={loading} />
@@ -992,14 +1034,14 @@ export default function Dashboard() {
         }
         .fade-up { animation: fadeUp 0.45s cubic-bezier(0.16,1,0.3,1) forwards; }
         .card {
-          background: rgba(255,255,255,0.04);
-          border: 1px solid rgba(255,255,255,0.07);
+          background: var(--card-bg);
+          border: 1px solid var(--card-border);
           border-radius: 16px;
         }
         .card-hover { transition: border-color 0.2s, background 0.2s; }
         .card-hover:hover {
-          border-color: rgba(255,255,255,0.12);
-          background: rgba(255,255,255,0.06);
+          border-color: var(--toggle-off);
+          background: var(--surface-2);
         }
         .nav-btn {
           padding: 6px 16px;
@@ -1023,7 +1065,7 @@ export default function Dashboard() {
           transition: all 0.15s;
         }
         .domain-row { transition: background 0.15s; border-radius: 10px; }
-        .domain-row:hover { background: rgba(255,255,255,0.04); }
+        .domain-row:hover { background: var(--surface); }
         .bolt-icon {
           animation: boltPulse 1.4s ease-in-out infinite, boltGlow 1.4s ease-in-out infinite;
         }
@@ -1043,9 +1085,9 @@ export default function Dashboard() {
       {/* Nav */}
       <nav style={{
         position: 'sticky', top: 0, zIndex: 100,
-        background: 'rgba(15,15,18,0.85)',
+        background: 'color-mix(in srgb, var(--page-bg) 85%, transparent)',
         backdropFilter: 'blur(24px)',
-        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        borderBottom: '1px solid var(--divider)',
         padding: '0 32px',
         height: 52,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -1053,23 +1095,34 @@ export default function Dashboard() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{
             width: 26, height: 26, borderRadius: 7,
-            background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+            background: 'linear-gradient(135deg, var(--accent), var(--accent-light))',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: 13,
           }}>⚡</div>
-          <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>Momentum</span>
+          <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: '-0.3px', color: 'var(--text-primary)' }}>Momentum</span>
+          {settings.displayName && (
+            <span style={{ fontSize: 12, color: 'var(--text-subtle)', marginLeft: 2 }}>· {settings.displayName}</span>
+          )}
         </div>
 
-        <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.05)', borderRadius: 10, padding: 3 }}>
+        <div style={{ display: 'flex', gap: 2, background: 'var(--surface)', borderRadius: 10, padding: 3 }}>
           {(['overview', 'goals', 'focus', 'reminders'] as const).map(tab => (
             <button key={tab} className="nav-btn" onClick={() => setActiveNav(tab)} style={{
-              background: activeNav === tab ? 'rgba(255,255,255,0.1)' : 'transparent',
-              color: activeNav === tab ? '#f0f0f2' : 'rgba(255,255,255,0.35)',
+              background: activeNav === tab ? 'var(--surface-2)' : 'transparent',
+              color: activeNav === tab ? 'var(--text-primary)' : 'var(--text-muted)',
             }}>
               {tab.charAt(0).toUpperCase() + tab.slice(1)}
             </button>
           ))}
         </div>
+
+        <button onClick={() => setActiveNav('settings')} title="Settings" style={{
+          width: 38, height: 38, borderRadius: 10, border: 'none', cursor: 'pointer',
+          background: activeNav === 'settings' ? 'var(--surface-2)' : 'transparent',
+          color: activeNav === 'settings' ? 'var(--text-primary)' : 'var(--text-label)',
+          fontSize: 22, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          transition: 'background 0.15s, color 0.15s',
+        }}>⚙</button>
 
       </nav>
 
@@ -1079,7 +1132,7 @@ export default function Dashboard() {
         <div className="fade-up" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 32 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <h1 style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.8px', margin: 0, color: '#f0f0f2' }}>
+              <h1 style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.8px', margin: 0, color: 'var(--text-primary)' }}>
                 {activeNav === 'overview' ? PERIOD_LABELS[period] : activeNav.charAt(0).toUpperCase() + activeNav.slice(1)}
               </h1>
               {activeNav === 'overview' && period === 'daily' && (
@@ -1090,20 +1143,20 @@ export default function Dashboard() {
                     boxShadow: refreshing ? '0 0 6px #f59e0b' : '0 0 6px #34d399',
                     transition: 'all 0.4s ease',
                   }} />
-                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', fontWeight: 500 }}>
+                  <span style={{ fontSize: 11, color: 'var(--text-subtle)', fontWeight: 500 }}>
                     {refreshing ? 'Refreshing…' : lastUpdated ? `Updated ${formatTimeAgo(lastUpdated)}` : 'Live'}
                   </span>
                 </div>
               )}
             </div>
-            <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: 14, margin: '4px 0 0' }}>{dateStr}</p>
+            <p style={{ color: 'var(--text-muted)', fontSize: 14, margin: '4px 0 0' }}>{dateStr}</p>
           </div>
           {activeNav === 'overview' && (
-            <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: 3 }}>
+            <div style={{ display: 'flex', gap: 2, background: 'var(--surface)', borderRadius: 8, padding: 3 }}>
               {(['daily', 'weekly', 'monthly', 'yearly'] as Period[]).map(p => (
                 <button key={p} className="period-btn" onClick={() => setPeriod(p)} style={{
-                  background: period === p ? 'rgba(255,255,255,0.12)' : 'transparent',
-                  color: period === p ? '#f0f0f2' : 'rgba(255,255,255,0.35)',
+                  background: period === p ? 'var(--surface-2)' : 'transparent',
+                  color: period === p ? 'var(--text-primary)' : 'var(--text-muted)',
                   textTransform: 'capitalize',
                 }}>{p}</button>
               ))}
@@ -1121,42 +1174,42 @@ export default function Dashboard() {
                 <>
                   {/* Score */}
                   <div className="card" style={{ padding: '22px 24px' }}>
-                    <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', marginBottom: 10 }}>
+                    <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 10 }}>
                       Productivity Score
                     </div>
                     <div style={{
                       fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1,
-                      color: prodPct >= 60 ? '#34d399' : prodPct >= 30 ? '#fbbf24' : prodPct > 0 ? '#f87171' : 'rgba(255,255,255,0.5)',
+                      color: prodPct >= 60 ? '#34d399' : prodPct >= 30 ? '#fbbf24' : prodPct > 0 ? '#f87171' : 'var(--text-muted)',
                     }}>
                       {totalActiveSecs > 0 ? `${prodPct}%` : '—'}
                     </div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 8 }}>
                       of active time productive
                     </div>
                   </div>
 
                   {/* Total Events */}
                   <div className="card" style={{ padding: '22px 24px' }}>
-                    <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', marginBottom: 10 }}>
+                    <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 10 }}>
                       Total Events
                     </div>
-                    <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1, color: '#f0f0f2' }}>
+                    <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1, color: 'var(--text-primary)' }}>
                       {totalEvents}
                     </div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 8 }}>
                       {PERIOD_LABELS[period].toLowerCase()}
                     </div>
                   </div>
 
                   {/* Focus Time */}
                   <div className="card" style={{ padding: '22px 24px' }}>
-                    <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', marginBottom: 10 }}>
+                    <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 10 }}>
                       Focus Time
                     </div>
-                    <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1, color: '#f0f0f2' }}>
+                    <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: '-2px', lineHeight: 1, color: 'var(--text-primary)' }}>
                       {focusSecs > 0 ? (focusHours > 0 ? `${focusHours}h ${focusMins}m` : `${focusMins}m`) : '—'}
                     </div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 8 }}>
                       active {PERIOD_LABELS[period].toLowerCase()}
                     </div>
                   </div>
@@ -1168,10 +1221,10 @@ export default function Dashboard() {
             {!loading && totalEvents > 0 && (
               <div className="card fade-up" style={{ padding: '16px 24px', marginBottom: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                  <span style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.06em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.06em', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                     Productive vs Unproductive
                   </span>
-                  <div style={{ display: 'flex', gap: 16, fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>
+                  <div style={{ display: 'flex', gap: 16, fontSize: 12, color: 'var(--text-label)' }}>
                     <span style={{ color: '#34d399' }}>{totalProd} productive</span>
                     <span>·</span>
                     <span>{totalNeutral} neutral</span>
@@ -1184,7 +1237,7 @@ export default function Dashboard() {
                     <div style={{ width: `${prodPct}%`, background: 'linear-gradient(90deg, #34d399, #10b981)', transition: 'width 0.6s ease' }} />
                   )}
                   {neutralPct > 0 && (
-                    <div style={{ width: `${neutralPct}%`, background: 'rgba(255,255,255,0.15)', transition: 'width 0.6s ease' }} />
+                    <div style={{ width: `${neutralPct}%`, background: 'var(--toggle-off)', transition: 'width 0.6s ease' }} />
                   )}
                   {unprodPct > 0 && (
                     <div style={{ width: `${unprodPct}%`, background: 'linear-gradient(90deg, #ef4444, #f87171)', transition: 'width 0.6s ease' }} />
@@ -1192,25 +1245,25 @@ export default function Dashboard() {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 11 }}>
                   <span style={{ color: '#34d399', fontWeight: 600 }}>{prodPct}% productive</span>
-                  <span style={{ color: 'rgba(255,255,255,0.25)' }}>{neutralPct}% neutral</span>
+                  <span style={{ color: 'var(--text-subtle)' }}>{neutralPct}% neutral</span>
                   <span style={{ color: '#f87171', fontWeight: 600 }}>{unprodPct}% unproductive</span>
                 </div>
               </div>
             )}
 
             {/* Charts row */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 10, marginBottom: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: settings.showTrend ? '1fr 300px' : '1fr', gap: 10, marginBottom: 10 }}>
 
               {/* Area chart */}
               <div className="card fade-up" style={{ padding: '24px 24px 14px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
                   <div>
-                    <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>Score over time</div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginTop: 3 }}>
+                    <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: 'var(--text-primary)' }}>Score over time</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 3 }}>
                       {period === 'daily' ? 'Activity composition by hour' : `Per ${period === 'yearly' ? 'month' : 'day'}`}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 14, fontSize: 11, color: 'rgba(255,255,255,0.35)', paddingTop: 2 }}>
+                  <div style={{ display: 'flex', gap: 14, fontSize: 11, color: 'var(--text-muted)', paddingTop: 2 }}>
                     {[
                       { color: '#34d399', label: 'Productive' },
                       { color: '#888780', label: 'Neutral', opacity: 0.5 },
@@ -1225,7 +1278,7 @@ export default function Dashboard() {
                 </div>
 
                 {loading ? null : chartScores.length === 0 ? (
-                  <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>No data yet</div>
+                  <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-subtle)', fontSize: 13 }}>No data yet</div>
                 ) : (
                   <ResponsiveContainer width="100%" height={200}>
                     <ComposedChart data={chartScores} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
@@ -1246,58 +1299,58 @@ export default function Dashboard() {
                       <XAxis
                         dataKey="period_start"
                         tickFormatter={s => formatLabel(s, period)}
-                        tick={{ fill: 'rgba(255,255,255,0.25)', fontSize: 10, fontFamily: 'inherit' }}
+                        tick={{ fill: 'var(--text-subtle)', fontSize: 10, fontFamily: 'inherit' }}
                         axisLine={false} tickLine={false}
                         interval={period === 'daily' ? 2 : 0}
                       />
                       <YAxis hide />
-                      <Tooltip content={<ScoreTooltip period={period} />} cursor={{ stroke: 'rgba(255,255,255,0.08)', strokeWidth: 1 }} />
-                      <ReferenceLine y={0} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
+                      <Tooltip content={<ScoreTooltip period={period} />} cursor={{ stroke: 'var(--divider)', strokeWidth: 1 }} />
+                      <ReferenceLine y={0} stroke="var(--divider)" strokeWidth={1} />
                       <Area type="monotone" dataKey="productive" stroke="#34d399" strokeWidth={1.5} fill="url(#gProd)" stackId="1" dot={false} activeDot={false} />
                       <Area type="monotone" dataKey="neutral" stroke="rgba(136,135,128,0.4)" strokeWidth={1} fill="url(#gNeutral)" stackId="1" dot={false} activeDot={false} />
                       <Area type="monotone" dataKey="unproductive" stroke="#f87171" strokeWidth={1.5} fill="url(#gUnprod)" stackId="1" dot={false} activeDot={false} />
-                      <Bar dataKey="total_events" fill="transparent" isAnimationActive={false} activeBar={{ fill: 'rgba(255,255,255,0.04)', stroke: 'none' }} />
+                      <Bar dataKey="total_events" fill="transparent" isAnimationActive={false} activeBar={{ fill: 'var(--surface)', stroke: 'none' }} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 )}
               </div>
 
               {/* Trend */}
-              <div className="card fade-up" style={{ padding: '24px 20px 14px' }}>
-                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', marginBottom: 3 }}>Trend</div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>Cumulative score</div>
+              {settings.showTrend && <div className="card fade-up" style={{ padding: '24px 20px 14px' }}>
+                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: 'var(--text-primary)', marginBottom: 3 }}>Trend</div>
+                <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 20 }}>Cumulative score</div>
                 {loading ? null : cumulData.length > 0 ? (
                   <ResponsiveContainer width="100%" height={200}>
                     <AreaChart data={cumulData} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
                       <defs>
                         <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#6366f1" stopOpacity={0.25} />
-                          <stop offset="100%" stopColor="#6366f1" stopOpacity={0} />
+                          <stop offset="0%" style={{ stopColor: 'var(--accent)', stopOpacity: 0.25 }} />
+                          <stop offset="100%" style={{ stopColor: 'var(--accent)', stopOpacity: 0 }} />
                         </linearGradient>
                       </defs>
                       <XAxis hide />
                       <YAxis hide />
                       <Tooltip content={<ScoreTooltip period={period} />} cursor={{ stroke: 'rgba(99,102,241,0.2)', strokeWidth: 1 }} />
-                      <Area type="monotone" dataKey="cumul" stroke="#6366f1" strokeWidth={2} fill="url(#areaFill)" dot={false} activeDot={{ r: 4, fill: '#6366f1', strokeWidth: 0 }} />
+                      <Area type="monotone" dataKey="cumul" stroke="var(--accent)" strokeWidth={2} fill="url(#areaFill)" dot={false} activeDot={{ r: 4, fill: 'var(--accent)', strokeWidth: 0 }} />
                     </AreaChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.15)', fontSize: 13 }}>No data</div>
+                  <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-subtle)', fontSize: 13 }}>No data</div>
                 )}
-              </div>
+              </div>}
             </div>
 
             {/* AI Insight — full width */}
-            <div className="card fade-up" style={{ padding: '20px 24px', marginBottom: 10, position: 'relative', overflow: 'hidden' }}>
+            {settings.showAIInsights && <div className="card fade-up" style={{ padding: '20px 24px', marginBottom: 10, position: 'relative', overflow: 'hidden' }}>
               <div style={{ position: 'absolute', top: -30, right: -30, width: 120, height: 120, borderRadius: '50%', background: 'radial-gradient(circle, rgba(99,102,241,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-                <div style={{ width: 22, height: 22, borderRadius: 6, background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 }}>✦</div>
-                <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2' }}>AI Insight</span>
-                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.25)', marginLeft: 2 }}>· {PERIOD_LABELS[period].toLowerCase()}</span>
+                <div style={{ width: 22, height: 22, borderRadius: 6, background: 'linear-gradient(135deg, var(--accent), var(--accent-light))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 }}>✦</div>
+                <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: '-0.3px', color: 'var(--text-primary)' }}>AI Insight</span>
+                <span style={{ fontSize: 12, color: 'var(--text-subtle)', marginLeft: 2 }}>· {PERIOD_LABELS[period].toLowerCase()}</span>
                 {insight && (
                   <div style={{ display: 'flex', gap: 10, marginLeft: 'auto', fontSize: 11 }}>
-                    <span style={{ color: 'rgba(255,255,255,0.3)' }}>{insight.stats.total_events} events</span>
-                    <span style={{ color: 'rgba(255,255,255,0.15)' }}>·</span>
+                    <span style={{ color: 'var(--text-subtle)' }}>{insight.stats.total_events} events</span>
+                    <span style={{ color: 'var(--text-subtle)' }}>·</span>
                     <span style={{ color: '#34d399', fontWeight: 600 }}>{insight.stats.productivity_pct ?? 0}% score</span>
                   </div>
                 )}
@@ -1309,28 +1362,28 @@ export default function Dashboard() {
               ) : insight ? (
                 insight.insight !== null && typeof insight.insight === 'object'
                   ? <InsightCards data={insight.insight as StructuredInsight} />
-                  : <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 1.7, margin: 0 }}>
+                  : <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.7, margin: 0 }}>
                       {typeof insight.insight === 'string' ? insight.insight : '—'}
                     </p>
               ) : (
                 <InsightUnavailable reason="no-data" />
               )}
-            </div>
+            </div>}
 
             {/* Bottom row */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: [settings.showMostVisited, settings.showDesktopApps, settings.showTabCategories].filter(Boolean).length === 1 ? '1fr' : [settings.showMostVisited, settings.showDesktopApps, settings.showTabCategories].filter(Boolean).length === 2 ? '1fr 1fr' : '1fr 1fr 1fr', gap: 10 }}>
 
               {/* Most visited */}
-              <MostVisitedCard period={period} />
+              {settings.showMostVisited && <MostVisitedCard period={period} />}
 
               {/* Desktop Apps */}
-              <div className="card fade-up" style={{ padding: '24px' }}>
-                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', marginBottom: 3 }}>Desktop Apps</div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>
+              {settings.showDesktopApps && <div className="card fade-up" style={{ padding: '24px' }}>
+                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: 'var(--text-primary)', marginBottom: 3 }}>Desktop Apps</div>
+                <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 20 }}>
                   Top 5 apps {PERIOD_LABELS[period].toLowerCase()}
                 </div>
                 {loading ? null : apps.length === 0 ? (
-                  <div style={{ color: 'rgba(255,255,255,0.15)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
+                  <div style={{ color: 'var(--text-subtle)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
                     <div style={{ fontSize: 24, marginBottom: 8 }}>🖥</div>
                     No app data yet — run the macOS tracker
                   </div>
@@ -1344,30 +1397,29 @@ export default function Dashboard() {
                       return apps.map((a, i) => {
                         const val = hasDuration ? a.total_seconds : a.session_count;
                         const pct = Math.round((val / maxVal) * 100);
-                        const color = a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.25)';
+                        const color = a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : '#888888';
                         const metric = hasDuration ? formatSeconds(a.total_seconds) : `${a.session_count}x`;
                         return (
                           <div key={a.app_name} className="domain-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 6px' }}>
                             <div style={{
                               width: 22, height: 22, borderRadius: 6,
-                              background: 'rgba(255,255,255,0.05)',
-                              border: '1px solid rgba(255,255,255,0.07)',
+                              background: 'var(--surface)', border: '1px solid var(--card-border)',
                               display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.3)', flexShrink: 0,
+                              fontSize: 11, fontWeight: 600, color: 'var(--text-subtle)', flexShrink: 0,
                             }}>{i + 1}</div>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: 13, fontWeight: 500, color: '#f0f0f2', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {a.app_name}
                               </div>
-                              <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
+                              <div style={{ height: 3, background: 'var(--surface-2)', borderRadius: 999, overflow: 'hidden' }}>
                                 <div style={{ height: '100%', borderRadius: 999, width: `${pct}%`, background: color, transition: 'width 0.6s ease' }} />
                               </div>
                             </div>
-                            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }}>{metric}</div>
+                            <div style={{ fontSize: 12, color: 'var(--text-subtle)', flexShrink: 0 }}>{metric}</div>
                             <div style={{
                               fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 5,
-                              background: a.label === 'productive' ? 'rgba(52,211,153,0.1)' : a.label === 'unproductive' ? 'rgba(248,113,113,0.1)' : 'rgba(255,255,255,0.05)',
-                              color: a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : 'rgba(255,255,255,0.3)',
+                              background: a.label === 'productive' ? 'rgba(52,211,153,0.1)' : a.label === 'unproductive' ? 'rgba(248,113,113,0.1)' : 'var(--surface)',
+                              color: a.label === 'productive' ? '#34d399' : a.label === 'unproductive' ? '#f87171' : 'var(--text-subtle)',
                               letterSpacing: '0.02em',
                             }}>{a.label}</div>
                           </div>
@@ -1376,10 +1428,10 @@ export default function Dashboard() {
                     })()}
                   </div>
                 )}
-              </div>
+              </div>}
 
               {/* Tab Categories */}
-              <TabCategoriesCard period={period} currentDomains={domains} />
+              {settings.showTabCategories && <TabCategoriesCard period={period} currentDomains={domains} />}
             </div>
           </>
         )}
@@ -1389,8 +1441,8 @@ export default function Dashboard() {
 
             {/* Header row */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }}>
-                {goals.length} goal{goals.length !== 1 ? 's' : ''} · resets daily at midnight
+              <div style={{ fontSize: 13, color: 'var(--text-subtle)' }}>
+                {goals.length} goal{goals.length !== 1 ? 's' : ''} · resets daily at 4 AM
               </div>
               <button onClick={() => { setShowAddGoal(v => !v); setGoalError(null); }} style={{
                 display: 'flex', alignItems: 'center', gap: 6,
@@ -1406,10 +1458,10 @@ export default function Dashboard() {
             {/* Add Goal form */}
             {showAddGoal && (
               <div className="card" style={{ padding: '20px 24px', marginBottom: 12, borderColor: 'rgba(99,102,241,0.2)' }}>
-                <div style={{ fontSize: 13, fontWeight: 600, color: '#f0f0f2', marginBottom: 14 }}>New Screen Time Goal</div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 14 }}>New Screen Time Goal</div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 10, alignItems: 'end' }}>
                   <div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 5 }}>Domain</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 5 }}>Domain</div>
                     <input
                       value={addForm.domain}
                       onChange={e => setAddForm(f => ({ ...f, domain: e.target.value }))}
@@ -1417,13 +1469,13 @@ export default function Dashboard() {
                       placeholder="instagram.com"
                       style={{
                         width: '100%', padding: '8px 12px', borderRadius: 8, boxSizing: 'border-box',
-                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                        color: '#f0f0f2', fontSize: 13, fontFamily: 'inherit', outline: 'none',
+                        background: 'var(--surface)', border: '1px solid var(--card-border)',
+                        color: 'var(--text-primary)', fontSize: 13, fontFamily: 'inherit', outline: 'none',
                       }}
                     />
                   </div>
                   <div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 5 }}>Label (optional)</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 5 }}>Label (optional)</div>
                     <input
                       value={addForm.label}
                       onChange={e => setAddForm(f => ({ ...f, label: e.target.value }))}
@@ -1431,13 +1483,13 @@ export default function Dashboard() {
                       placeholder="Instagram"
                       style={{
                         width: '100%', padding: '8px 12px', borderRadius: 8, boxSizing: 'border-box',
-                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                        color: '#f0f0f2', fontSize: 13, fontFamily: 'inherit', outline: 'none',
+                        background: 'var(--surface)', border: '1px solid var(--card-border)',
+                        color: 'var(--text-primary)', fontSize: 13, fontFamily: 'inherit', outline: 'none',
                       }}
                     />
                   </div>
                   <div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 5 }}>Daily limit (min)</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 5 }}>Daily limit (min)</div>
                     <input
                       type="number" min={1}
                       value={addForm.limit_minutes}
@@ -1445,8 +1497,8 @@ export default function Dashboard() {
                       onKeyDown={e => e.key === 'Enter' && createGoal()}
                       style={{
                         width: 90, padding: '8px 12px', borderRadius: 8, boxSizing: 'border-box',
-                        background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                        color: '#f0f0f2', fontSize: 13, fontFamily: 'inherit', outline: 'none',
+                        background: 'var(--surface)', border: '1px solid var(--card-border)',
+                        color: 'var(--text-primary)', fontSize: 13, fontFamily: 'inherit', outline: 'none',
                       }}
                     />
                   </div>
@@ -1457,7 +1509,7 @@ export default function Dashboard() {
                 <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
                   <button onClick={createGoal} disabled={goalSaving} style={{
                     padding: '7px 18px', borderRadius: 8, border: 'none',
-                    background: '#6366f1', color: '#fff',
+                    background: 'var(--accent)', color: '#fff',
                     fontSize: 13, fontWeight: 500, fontFamily: 'inherit', cursor: goalSaving ? 'wait' : 'pointer',
                     opacity: goalSaving ? 0.6 : 1,
                   }}>
@@ -1471,8 +1523,8 @@ export default function Dashboard() {
             {goals.length === 0 && !showAddGoal ? (
               <div className="card" style={{ padding: '56px 48px', textAlign: 'center' }}>
                 <div style={{ fontSize: 36, marginBottom: 12 }}>🎯</div>
-                <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-0.3px', marginBottom: 6, color: '#f0f0f2' }}>No goals yet</div>
-                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }}>Set a daily screen time limit for any site. The extension will block it once you hit the limit.</div>
+                <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-0.3px', marginBottom: 6, color: 'var(--text-primary)' }}>No goals yet</div>
+                <div style={{ fontSize: 13, color: 'var(--text-subtle)' }}>Set a daily screen time limit for any site. The extension will block it once you hit the limit.</div>
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -1481,14 +1533,14 @@ export default function Dashboard() {
                     {/* Title row */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: '#f0f0f2', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{goal.label}</div>
-                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', marginTop: 2 }}>{goal.domain}</div>
+                        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.3px', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{goal.label}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-subtle)', marginTop: 2 }}>{goal.domain}</div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, marginLeft: 10 }}>
                         <div style={{
                           fontSize: 10, fontWeight: 600, padding: '3px 8px', borderRadius: 5, letterSpacing: '0.04em',
-                          background: goal.breached ? 'rgba(248,113,113,0.12)' : goal.active ? 'rgba(52,211,153,0.1)' : 'rgba(255,255,255,0.05)',
-                          color: goal.breached ? '#f87171' : goal.active ? '#34d399' : 'rgba(255,255,255,0.3)',
+                          background: goal.breached ? 'rgba(248,113,113,0.12)' : goal.active ? 'rgba(52,211,153,0.1)' : 'var(--surface)',
+                          color: goal.breached ? '#f87171' : goal.active ? '#34d399' : 'var(--text-subtle)',
                         }}>
                           {goal.breached ? 'LIMIT HIT' : goal.active ? 'ACTIVE' : 'PAUSED'}
                         </div>
@@ -1497,7 +1549,7 @@ export default function Dashboard() {
 
                     {/* Progress bar */}
                     <div style={{ marginBottom: 14 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'rgba(255,255,255,0.3)', marginBottom: 7 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-subtle)', marginBottom: 7 }}>
                         <span>{Math.round(goal.used_minutes)} min used</span>
                         {editingGoal === goal.id ? (
                           <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -1508,24 +1560,24 @@ export default function Dashboard() {
                               autoFocus
                               style={{
                                 width: 54, padding: '2px 6px', borderRadius: 5,
-                                background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(99,102,241,0.4)',
-                                color: '#f0f0f2', fontSize: 11, fontFamily: 'inherit', outline: 'none',
+                                background: 'var(--surface-2)', border: '1px solid rgba(99,102,241,0.4)',
+                                color: 'var(--text-primary)', fontSize: 11, fontFamily: 'inherit', outline: 'none',
                               }}
                             />
-                            <span style={{ color: 'rgba(255,255,255,0.25)' }}>min</span>
+                            <span style={{ color: 'var(--text-subtle)' }}>min</span>
                             <button onClick={() => saveGoalLimit(goal.id)} style={{ background: 'none', border: 'none', color: '#34d399', cursor: 'pointer', fontSize: 13, padding: '0 2px' }}>✓</button>
-                            <button onClick={() => setEditingGoal(null)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 13, padding: '0 2px' }}>✕</button>
+                            <button onClick={() => setEditingGoal(null)} style={{ background: 'none', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer', fontSize: 13, padding: '0 2px' }}>✕</button>
                           </span>
                         ) : (
                           <button onClick={() => { setEditingGoal(goal.id); setEditLimit(String(goal.limit_minutes)); }} style={{
-                            background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer',
+                            background: 'none', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer',
                             fontSize: 11, fontFamily: 'inherit', padding: 0,
                           }}>
                             {goal.limit_minutes} min limit ✎
                           </button>
                         )}
                       </div>
-                      <div style={{ height: 6, background: 'rgba(255,255,255,0.06)', borderRadius: 999, overflow: 'hidden' }}>
+                      <div style={{ height: 6, background: 'var(--surface-2)', borderRadius: 999, overflow: 'hidden' }}>
                         <div style={{
                           height: '100%', borderRadius: 999,
                           width: `${Math.min(100, goal.usage_pct)}%`,
@@ -1542,7 +1594,7 @@ export default function Dashboard() {
                         color: goal.usage_pct >= 100 ? '#f87171' : goal.usage_pct >= 80 ? '#f59e0b' : '#f0f0f2',
                       }}>
                         {goal.usage_pct}%
-                        <span style={{ fontSize: 11, fontWeight: 400, color: 'rgba(255,255,255,0.25)', marginLeft: 6, letterSpacing: 0 }}>
+                        <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-subtle)', marginLeft: 6, letterSpacing: 0 }}>
                           {goal.limit_minutes - Math.round(goal.used_minutes) > 0
                             ? `${goal.limit_minutes - Math.round(goal.used_minutes)} min left`
                             : 'exceeded'}
@@ -1553,8 +1605,8 @@ export default function Dashboard() {
                           onClick={() => toggleGoal(goal.id, !goal.active)}
                           title={goal.active ? 'Pause goal' : 'Resume goal'}
                           style={{
-                            padding: '5px 10px', borderRadius: 7, border: '1px solid rgba(255,255,255,0.1)',
-                            background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.5)',
+                            padding: '5px 10px', borderRadius: 7, border: '1px solid var(--card-border)',
+                            background: 'var(--surface)', color: 'var(--text-muted)',
                             fontSize: 12, fontFamily: 'inherit', cursor: 'pointer',
                           }}>
                           {goal.active ? 'Pause' : 'Resume'}
@@ -1584,7 +1636,7 @@ export default function Dashboard() {
 
             {/* ── Header ── */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-subtle)' }}>
                 {reminders.length} reminder{reminders.length !== 1 ? 's' : ''} · fired via Chrome notification
               </div>
               {!editingReminderId && (
@@ -1603,10 +1655,10 @@ export default function Dashboard() {
             {/* ── Add / Edit Reminder form ── */}
             {(showAddReminder || editingReminderId !== null) && (() => {
               const inp: React.CSSProperties = {
-                width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                borderRadius: 8, padding: '8px 12px', color: '#f0f0f2', fontSize: 13, fontFamily: 'inherit',
+                width: '100%', background: 'var(--surface)', border: '1px solid var(--card-border)',
+                borderRadius: 8, padding: '8px 12px', color: 'var(--text-primary)', fontSize: 13, fontFamily: 'inherit',
               };
-              const lbl: React.CSSProperties = { fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 5 };
+              const lbl: React.CSSProperties = { fontSize: 11, color: 'var(--text-label)', marginBottom: 5 };
               const col = (span = 1) => ({ gridColumn: `span ${span}` } as React.CSSProperties);
               const rf = reminderForm;
               const dayLabels = ['M','T','W','T','F','S','S'];
@@ -1634,7 +1686,7 @@ export default function Dashboard() {
 
               return (
                 <div className="card" style={{ padding: '22px 24px', marginBottom: 12, borderColor: 'rgba(99,102,241,0.2)' }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: '#f0f0f2', marginBottom: 14 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 14 }}>
                     {editingReminderId ? '✏️ Edit Reminder' : '+ New Reminder'}
                   </div>
 
@@ -1701,14 +1753,14 @@ export default function Dashboard() {
                           return (
                             <button key={i} type="button" onClick={() => toggleDay(d)} style={{
                               width: 34, height: 34, borderRadius: '50%', fontFamily: 'inherit',
-                              background: active ? '#6366f1' : 'rgba(255,255,255,0.06)',
-                              color: active ? '#fff' : 'rgba(255,255,255,0.35)',
-                              border: active ? '1px solid #6366f1' : '1px solid rgba(255,255,255,0.1)',
+                              background: active ? 'var(--accent)' : 'var(--surface-2)',
+                              color: active ? '#fff' : 'var(--text-muted)',
+                              border: active ? '1px solid var(--accent)' : '1px solid var(--card-border)',
                               fontSize: 12, fontWeight: 600, cursor: 'pointer',
                             }}>{label}</button>
                           );
                         })}
-                        <span style={{ alignSelf: 'center', fontSize: 12, color: 'rgba(255,255,255,0.3)', marginLeft: 4 }}>
+                        <span style={{ alignSelf: 'center', fontSize: 12, color: 'var(--text-subtle)', marginLeft: 4 }}>
                           {fmtDays(rf.days)}
                         </span>
                       </div>
@@ -1731,24 +1783,24 @@ export default function Dashboard() {
                   )}
 
                   {/* Toggles */}
-                  <div style={{ border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, overflow: 'hidden', marginBottom: 16 }}>
+                  <div style={{ border: '1px solid var(--card-border)', borderRadius: 10, overflow: 'hidden', marginBottom: 16 }}>
                     {isLeetcode && (
-                      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.07)', cursor: 'pointer' }}>
+                      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--divider)', cursor: 'pointer' }}>
                         <div>
                           <div style={{ fontSize: 13, color: '#e2e2e8', fontWeight: 500 }}>Pick problem via Ollama</div>
-                          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 2 }}>Uses local AI to suggest a problem from your topic</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-subtle)', marginTop: 2 }}>Uses local AI to suggest a problem from your topic</div>
                         </div>
                         <input type="checkbox" checked={rf.use_ollama} onChange={e => setReminderForm(f => ({ ...f, use_ollama: e.target.checked }))}
-                          style={{ width: 16, height: 16, accentColor: '#6366f1', cursor: 'pointer' }} />
+                          style={{ width: 16, height: 16, accentColor: 'var(--accent)', cursor: 'pointer' }} />
                       </label>
                     )}
                     <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', cursor: 'pointer' }}>
                       <div>
                         <div style={{ fontSize: 13, color: '#e2e2e8', fontWeight: 500 }}>Include problem link in notification</div>
-                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 2 }}>Adds an &ldquo;Open Problem&rdquo; button to the Chrome notification</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-subtle)', marginTop: 2 }}>Adds an &ldquo;Open Problem&rdquo; button to the Chrome notification</div>
                       </div>
                       <input type="checkbox" checked={rf.include_link} onChange={e => setReminderForm(f => ({ ...f, include_link: e.target.checked }))}
-                        style={{ width: 16, height: 16, accentColor: '#6366f1', cursor: 'pointer' }} />
+                        style={{ width: 16, height: 16, accentColor: 'var(--accent)', cursor: 'pointer' }} />
                     </label>
                   </div>
 
@@ -1760,8 +1812,8 @@ export default function Dashboard() {
                       setShowAddReminder(false); setEditingReminderId(null);
                       setReminderForm(BLANK_REMINDER_FORM); setReminderError(null);
                     }} style={{
-                      padding: '9px 18px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)',
-                      background: 'transparent', color: 'rgba(255,255,255,0.45)', fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
+                      padding: '9px 18px', borderRadius: 8, border: '1px solid var(--card-border)',
+                      background: 'transparent', color: 'var(--text-label)', fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
                     }}>Cancel</button>
                     <button disabled={reminderSaving || !rf.name.trim() || (rf.type === '__custom__' && !rf.customType.trim())} onClick={async () => {
                       setReminderSaving(true); setReminderError(null);
@@ -1798,7 +1850,7 @@ export default function Dashboard() {
                       finally { setReminderSaving(false); }
                     }} style={{
                       padding: '9px 20px', borderRadius: 8, border: 'none',
-                      background: 'linear-gradient(135deg,#6366f1,#818cf8)',
+                      background: 'linear-gradient(135deg, var(--accent), var(--accent-light))',
                       color: '#fff', fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
                       cursor: reminderSaving || !rf.name.trim() ? 'not-allowed' : 'pointer',
                       opacity: reminderSaving || !rf.name.trim() ? 0.5 : 1,
@@ -1809,20 +1861,20 @@ export default function Dashboard() {
 
                   {/* ── Notification preview ── */}
                   <div>
-                    <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', color: 'rgba(255,255,255,0.25)', marginBottom: 10 }}>WHAT THE NOTIFICATION LOOKS LIKE</div>
+                    <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', color: 'var(--text-subtle)', marginBottom: 10 }}>WHAT THE NOTIFICATION LOOKS LIKE</div>
                     <div style={{
                       background: 'rgba(30,30,36,0.95)', borderRadius: 12, padding: '14px 16px',
                       border: '1px solid rgba(255,255,255,0.1)', maxWidth: 360,
                       boxShadow: '0 4px 24px rgba(0,0,0,0.4)',
                     }}>
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 12 }}>
-                        <div style={{ width: 36, height: 36, borderRadius: 8, background: 'linear-gradient(135deg,#6366f1,#22d3ee)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>⚡</div>
+                        <div style={{ width: 36, height: 36, borderRadius: 8, background: 'linear-gradient(135deg, var(--accent), var(--accent-light))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>⚡</div>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 2 }}>
                             <span style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.5)', letterSpacing: '0.08em' }}>MOMENTUM</span>
-                            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>{fmtDisplayTime(rf.time)}</span>
+                            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{fmtDisplayTime(rf.time)}</span>
                           </div>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: '#f0f0f2', marginBottom: 2 }}>{previewTitle}</div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: '#fff', marginBottom: 2 }}>{previewTitle}</div>
                           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginBottom: rf.type === 'leetcode' ? 2 : 0 }}>{previewBody}</div>
                           {previewSub && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{previewSub}</div>}
                         </div>
@@ -1832,12 +1884,12 @@ export default function Dashboard() {
                           <div style={{ padding: '5px 10px', borderRadius: 6, background: 'rgba(99,102,241,0.2)', color: '#818cf8', fontSize: 11, fontWeight: 500 }}>Open problem</div>
                         )}
                         {isLeetcode && rf.sheet_url && (
-                          <div style={{ padding: '5px 10px', borderRadius: 6, background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.5)', fontSize: 11, fontWeight: 500 }}>Open sheet</div>
+                          <div style={{ padding: '5px 10px', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--text-muted)', fontSize: 11, fontWeight: 500 }}>Open sheet</div>
                         )}
                         {!isLeetcode && rf.url && rf.include_link && (
                           <div style={{ padding: '5px 10px', borderRadius: 6, background: 'rgba(99,102,241,0.2)', color: '#818cf8', fontSize: 11, fontWeight: 500 }}>Open link</div>
                         )}
-                        <div style={{ padding: '5px 10px', borderRadius: 6, background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.5)', fontSize: 11, fontWeight: 500 }}>Snooze 30m</div>
+                        <div style={{ padding: '5px 10px', borderRadius: 6, background: 'var(--surface-2)', color: 'var(--text-muted)', fontSize: 11, fontWeight: 500 }}>Snooze 30m</div>
                       </div>
                     </div>
                   </div>
@@ -1847,7 +1899,7 @@ export default function Dashboard() {
 
             {/* ── Reminder cards ── */}
             {reminders.length === 0 && !showAddReminder && (
-              <div style={{ textAlign: 'center', padding: '60px 0', color: 'rgba(255,255,255,0.2)', fontSize: 14 }}>
+              <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-subtle)', fontSize: 14 }}>
                 No reminders yet — add one to get Chrome notifications
               </div>
             )}
@@ -1865,21 +1917,21 @@ export default function Dashboard() {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
                           <span style={{ fontSize: 15 }}>{cardIsLeetcode ? TOPIC_EMOJI[cfgTopic] || '🧠' : cardTypeIcon}</span>
-                          <span style={{ fontSize: 14, fontWeight: 600, color: '#f0f0f2', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
+                          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
                           <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 4, background: 'rgba(99,102,241,0.15)', color: '#818cf8', whiteSpace: 'nowrap', flexShrink: 0 }}>
                             {cardBadge}
                           </span>
                           {cardIsLeetcode && r.config.difficulty && String(r.config.difficulty) !== 'any' && (
-                            <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 4, background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.4)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 4, background: 'var(--surface-2)', color: 'var(--text-label)', whiteSpace: 'nowrap', flexShrink: 0 }}>
                               {String(r.config.difficulty)}
                             </span>
                           )}
                         </div>
-                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>
+                        <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
                           {fmtDays(days)} at {fmtDisplayTime(time)}
                           {cardIsLeetcode && r.config.sheet_url && (
                             <a href={String(r.config.sheet_url)} target="_blank" rel="noreferrer"
-                              style={{ marginLeft: 10, color: '#6366f1', textDecoration: 'none' }}>📋 Sheet</a>
+                              style={{ marginLeft: 10, color: 'var(--accent)', textDecoration: 'none' }}>📋 Sheet</a>
                           )}
                         </div>
                       </div>
@@ -1917,9 +1969,9 @@ export default function Dashboard() {
                           });
                           fetchReminders();
                         }} style={{
-                          padding: '5px 12px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.1)',
-                          background: r.enabled ? 'rgba(34,197,94,0.12)' : 'rgba(255,255,255,0.05)',
-                          color: r.enabled ? '#4ade80' : 'rgba(255,255,255,0.3)',
+                          padding: '5px 12px', borderRadius: 6, border: '1px solid var(--card-border)',
+                          background: r.enabled ? 'rgba(34,197,94,0.12)' : 'var(--surface)',
+                          color: r.enabled ? '#4ade80' : 'var(--text-subtle)',
                           fontSize: 12, fontFamily: 'inherit', cursor: 'pointer',
                         }}>{r.enabled ? 'On' : 'Off'}</button>
                         <button onClick={async () => {
@@ -1944,6 +1996,312 @@ export default function Dashboard() {
         {activeNav === 'focus' && (
           <div className="fade-up">
             <PeakHoursHeatmap />
+          </div>
+        )}
+
+        {activeNav === 'settings' && (
+          <div className="fade-up" style={{ display: 'flex', gap: 0, maxWidth: 900, minHeight: 600 }}>
+
+            {/* Sidebar */}
+            <div style={{ width: 220, flexShrink: 0, paddingRight: 8, borderRight: '1px solid var(--divider)' }}>
+              {/* Profile mini-card */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 12px 20px' }}>
+                <div style={{
+                  width: 38, height: 38, borderRadius: '50%', flexShrink: 0,
+                  background: 'linear-gradient(135deg, var(--accent), var(--accent-light))',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 16, fontWeight: 700, color: '#fff',
+                }}>
+                  {settings.displayName ? settings.displayName.trim()[0].toUpperCase() : '?'}
+                </div>
+                <div>
+                  <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', margin: 0, lineHeight: 1.3 }}>
+                    {settings.displayName || 'Your name'}
+                  </p>
+                  <p style={{ fontSize: 11, color: 'var(--text-subtle)', margin: 0 }}>Local profile</p>
+                </div>
+              </div>
+
+              {([
+                { id: 'account',    label: 'Account',              icon: '👤' },
+                { id: 'appearance', label: 'Appearance',           icon: '🎨' },
+                { id: 'dashboard',  label: 'Dashboard',            icon: '📊' },
+                { id: 'privacy',    label: 'Privacy & Tracking',   icon: '🔒' },
+              ] as const).map(({ id, label, icon }) => (
+                <button key={id} onClick={() => setSettingsSection(id)} style={{
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  width: '100%', padding: '10px 12px', borderRadius: 9, border: 'none',
+                  cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
+                  background: settingsSection === id ? 'var(--surface-2)' : 'transparent',
+                  color: settingsSection === id ? 'var(--text-primary)' : 'var(--text-label)',
+                  fontSize: 13, fontWeight: settingsSection === id ? 600 : 400,
+                  transition: 'background 0.15s, color 0.15s',
+                  marginBottom: 2,
+                }}>
+                  <span style={{ fontSize: 15 }}>{icon}</span>
+                  {label}
+                  {settingsSection === id && (
+                    <div style={{ marginLeft: 'auto', width: 4, height: 4, borderRadius: '50%', background: 'var(--accent)' }} />
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Content */}
+            <div style={{ flex: 1, paddingLeft: 40 }}>
+
+              {/* ── ACCOUNT ── */}
+              {settingsSection === 'account' && (
+                <div>
+                  <h2 style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.4px', color: 'var(--text-primary)', margin: '0 0 4px' }}>Account</h2>
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 28px' }}>Manage your local profile.</p>
+
+                  {(() => {
+                    const [localName, setLocalName] = [settings.displayName, (v: string) => updateSettings({ displayName: v })];
+                    const [localEmail, setLocalEmail] = [settings.email, (v: string) => updateSettings({ email: v })];
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 500 }}>Display name</label>
+                          <input
+                            value={localName}
+                            onChange={e => setLocalName(e.target.value)}
+                            placeholder="Your name"
+                            style={{
+                              width: '100%', padding: '10px 14px', borderRadius: 9, fontSize: 14,
+                              background: 'var(--surface-2)', border: '1px solid var(--card-border)',
+                              color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit',
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 500 }}>Email <span style={{ color: 'var(--text-subtle)', fontWeight: 400 }}>(optional)</span></label>
+                          <input
+                            value={localEmail}
+                            onChange={e => setLocalEmail(e.target.value)}
+                            placeholder="you@example.com"
+                            type="email"
+                            style={{
+                              width: '100%', padding: '10px 14px', borderRadius: 9, fontSize: 14,
+                              background: 'var(--surface-2)', border: '1px solid var(--card-border)',
+                              color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit',
+                            }}
+                          />
+                          <p style={{ fontSize: 12, color: 'var(--text-subtle)', margin: '6px 0 0' }}>Stored locally only — never sent anywhere.</p>
+                        </div>
+
+                        {/* Sign out */}
+                        <div style={{ paddingTop: 8, borderTop: '1px solid var(--divider)', marginTop: 8 }}>
+                          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>
+                            Signed in as <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{user?.email}</span>
+                          </p>
+                          <button
+                            onClick={() => logout()}
+                            style={{
+                              padding: '9px 18px', borderRadius: 9, fontSize: 13, fontWeight: 500,
+                              background: 'transparent', border: '1px solid rgba(239,68,68,0.4)',
+                              color: '#ef4444', cursor: 'pointer', fontFamily: 'inherit',
+                              transition: 'background 0.15s ease, border-color 0.15s ease',
+                            }}
+                            onMouseEnter={e => {
+                              (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.08)';
+                              (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(239,68,68,0.65)';
+                            }}
+                            onMouseLeave={e => {
+                              (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
+                              (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(239,68,68,0.4)';
+                            }}
+                          >
+                            Sign out
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {/* ── APPEARANCE ── */}
+              {settingsSection === 'appearance' && (
+                <div>
+                  <h2 style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.4px', color: 'var(--text-primary)', margin: '0 0 4px' }}>Appearance</h2>
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 28px' }}>Customize how the dashboard looks.</p>
+
+                  {/* Theme */}
+                  <div style={{ marginBottom: 32 }}>
+                    <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 4px' }}>Theme</p>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 14px' }}>Choose your preferred color scheme.</p>
+                    <div style={{ display: 'flex', gap: 10 }}>
+                      {(['dark', 'light', 'system'] as const).map(t => (
+                        <button key={t} onClick={() => {
+                          updateSettings({ theme: t });
+                          const isDark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                          document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+                        }} style={{
+                          padding: '8px 18px', borderRadius: 8, fontSize: 13, fontWeight: 500,
+                          fontFamily: 'inherit', cursor: 'pointer',
+                          background: settings.theme === t ? 'var(--accent)' : 'var(--surface-2)',
+                          color: settings.theme === t ? '#fff' : 'var(--text-muted)',
+                          border: settings.theme === t ? 'none' : '1px solid var(--card-border)',
+                          textTransform: 'capitalize',
+                        }}>{t}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Accent color */}
+                  <div>
+                    <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 4px' }}>Accent color</p>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 14px' }}>Used for buttons, highlights, and active states throughout the dashboard.</p>
+
+                    {/* Preset swatches */}
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+                      {[
+                        { label: 'Indigo',  color: '#6366f1', light: '#8b5cf6' },
+                        { label: 'Violet',  color: '#7c3aed', light: '#a78bfa' },
+                        { label: 'Blue',    color: '#2563eb', light: '#60a5fa' },
+                        { label: 'Cyan',    color: '#0891b2', light: '#22d3ee' },
+                        { label: 'Emerald', color: '#059669', light: '#34d399' },
+                        { label: 'Rose',    color: '#e11d48', light: '#fb7185' },
+                        { label: 'Amber',   color: '#d97706', light: '#fbbf24' },
+                      ].map(({ label, color, light }) => {
+                        const active = settings.accentColor === color;
+                        return (
+                          <button key={color} title={label} onClick={() => {
+                            updateSettings({ accentColor: color, accentLight: light });
+                            document.documentElement.style.setProperty('--accent', color);
+                            document.documentElement.style.setProperty('--accent-light', light);
+                          }} style={{
+                            width: 34, height: 34, borderRadius: '50%', background: color,
+                            border: active ? '3px solid #fff' : '3px solid transparent',
+                            outline: active ? `2px solid ${color}` : 'none',
+                            cursor: 'pointer', transition: 'transform 0.15s',
+                            transform: active ? 'scale(1.18)' : 'scale(1)',
+                          }} />
+                        );
+                      })}
+                    </div>
+
+                    {/* Custom color picker */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>Custom:</label>
+                      <input
+                        type="color"
+                        value={settings.accentColor}
+                        onChange={e => {
+                          const color = e.target.value;
+                          updateSettings({ accentColor: color, accentLight: color + 'cc' });
+                          document.documentElement.style.setProperty('--accent', color);
+                          document.documentElement.style.setProperty('--accent-light', color);
+                        }}
+                        style={{ width: 40, height: 34, borderRadius: 8, border: '1px solid var(--card-border)', cursor: 'pointer', background: 'transparent', padding: 2 }}
+                      />
+                      <span style={{ fontSize: 12, color: 'var(--text-subtle)', fontFamily: 'monospace' }}>{settings.accentColor}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ── DASHBOARD ── */}
+              {settingsSection === 'dashboard' && (
+                <div>
+                  <h2 style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.4px', color: 'var(--text-primary)', margin: '0 0 4px' }}>Dashboard</h2>
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 28px' }}>Choose which sections and widgets appear on your dashboard.</p>
+
+                  {/* AI Insights */}
+                  <p style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--text-subtle)', margin: '0 0 10px' }}>Features</p>
+                  {[
+                    { key: 'showAIInsights' as const, label: 'AI Insights', desc: 'Ollama-powered coaching card with daily tips and habit analysis.' },
+                  ].map(({ key, label, desc }) => (
+                    <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 0', borderBottom: '1px solid var(--divider)' }}>
+                      <div>
+                        <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-primary)', margin: '0 0 3px' }}>{label}</p>
+                        <p style={{ fontSize: 12, color: 'var(--text-subtle)', margin: 0 }}>{desc}</p>
+                      </div>
+                      <div onClick={() => updateSettings({ [key]: !settings[key] })} style={{
+                        width: 44, height: 24, borderRadius: 12, cursor: 'pointer', flexShrink: 0, marginLeft: 16,
+                        background: settings[key] ? 'var(--accent)' : 'var(--toggle-off)',
+                        position: 'relative', transition: 'background 0.2s',
+                      }}>
+                        <div style={{
+                          position: 'absolute', top: 4, width: 16, height: 16, borderRadius: '50%',
+                          background: '#fff', transition: 'left 0.2s',
+                          left: settings[key] ? 24 : 4,
+                        }} />
+                      </div>
+                    </div>
+                  ))}
+
+                  <p style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--text-subtle)', margin: '24px 0 10px' }}>Charts & Widgets</p>
+                  {[
+                    { key: 'showTrend' as const,        label: 'Trend chart',         desc: 'Cumulative productivity score over time.' },
+                    { key: 'showMostVisited' as const,   label: 'Most visited sites',  desc: 'Top domains you browsed in the selected period.' },
+                    { key: 'showDesktopApps' as const,   label: 'Desktop apps',        desc: 'Time breakdown by macOS application.' },
+                    { key: 'showTabCategories' as const, label: 'Tab categories',      desc: 'Donut chart of productive vs unproductive browsing.' },
+                  ].map(({ key, label, desc }) => (
+                    <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 0', borderBottom: '1px solid var(--divider)' }}>
+                      <div>
+                        <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-primary)', margin: '0 0 3px' }}>{label}</p>
+                        <p style={{ fontSize: 12, color: 'var(--text-subtle)', margin: 0 }}>{desc}</p>
+                      </div>
+                      <div onClick={() => updateSettings({ [key]: !settings[key] })} style={{
+                        width: 44, height: 24, borderRadius: 12, cursor: 'pointer', flexShrink: 0, marginLeft: 16,
+                        background: settings[key] ? 'var(--accent)' : 'var(--toggle-off)',
+                        position: 'relative', transition: 'background 0.2s',
+                      }}>
+                        <div style={{
+                          position: 'absolute', top: 4, width: 16, height: 16, borderRadius: '50%',
+                          background: '#fff', transition: 'left 0.2s',
+                          left: settings[key] ? 24 : 4,
+                        }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* ── PRIVACY ── */}
+              {settingsSection === 'privacy' && (
+                <div>
+                  <h2 style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.4px', color: 'var(--text-primary)', margin: '0 0 4px' }}>Privacy & Tracking</h2>
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 28px' }}>Control what the extension monitors.</p>
+
+                  {/* Incognito toggle */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '14px 0', borderBottom: '1px solid var(--divider)' }}>
+                    <div style={{ flex: 1, paddingRight: 20 }}>
+                      <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-primary)', margin: '0 0 3px' }}>Track incognito windows</p>
+                      <p style={{ fontSize: 12, color: 'var(--text-subtle)', margin: '0 0 8px' }}>Include private browsing tabs in your habits data and goals.</p>
+                      <div style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                        background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.2)',
+                        borderRadius: 6, padding: '5px 10px',
+                      }}>
+                        <span style={{ fontSize: 12 }}>⚠</span>
+                        <span style={{ fontSize: 11, color: 'rgba(251,191,36,0.8)', lineHeight: 1.5 }}>
+                          Also enable <strong style={{ fontWeight: 600 }}>"Allow in incognito"</strong> on the extension in <code style={{ fontFamily: 'monospace', fontSize: 10 }}>chrome://extensions</code>
+                        </span>
+                      </div>
+                    </div>
+                    <div onClick={() => {
+                      const next = !settings.trackIncognito;
+                      updateSettings({ trackIncognito: next });
+                    }} style={{
+                      width: 44, height: 24, borderRadius: 12, cursor: 'pointer', flexShrink: 0, marginTop: 2,
+                      background: settings.trackIncognito ? 'var(--accent)' : 'var(--toggle-off)',
+                      position: 'relative', transition: 'background 0.2s',
+                    }}>
+                      <div style={{
+                        position: 'absolute', top: 4, width: 16, height: 16, borderRadius: '50%',
+                        background: '#fff', transition: 'left 0.2s',
+                        left: settings.trackIncognito ? 24 : 4,
+                      }} />
+                    </div>
+                  </div>
+
+                </div>
+              )}
+
+            </div>
           </div>
         )}
       </main>

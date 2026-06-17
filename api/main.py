@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from routes import goals, peak_hours, top_domains
-from routes import tracker, sessions, scores, reminders
+from routes import tracker, sessions, scores, reminders, auth
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine
 from sqlalchemy import text
@@ -40,6 +40,22 @@ def startup():
         conn.execute(text("ALTER TABLE reminder_log ADD COLUMN IF NOT EXISTS completed BOOLEAN NOT NULL DEFAULT FALSE;"))
         conn.commit()
 
+    # Users table
+    with engine.connect() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS users (
+                id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                email                 TEXT NOT NULL UNIQUE,
+                hashed_password       TEXT NOT NULL,
+                display_name          TEXT,
+                failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+                locked_until          TIMESTAMP,
+                last_login            TIMESTAMP,
+                created_at            TIMESTAMP NOT NULL DEFAULT NOW()
+            );
+        """))
+        conn.commit()
+
     # Start reminder scheduler
     scheduler.start()
 
@@ -62,3 +78,4 @@ app.include_router(top_domains.router)
 app.include_router(peak_hours.router)
 app.include_router(goals.router)
 app.include_router(reminders.router)
+app.include_router(auth.router)
