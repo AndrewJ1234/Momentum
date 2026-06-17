@@ -9,10 +9,32 @@ import re
 load_dotenv()
 
 PRODUCTIVE = {
-    "github.com", "stackoverflow.com", "docs.python.org",
-    "developer.mozilla.org", "notion.so", "linear.app", "slack.com", "teams.microsoft.com", "zoom.us",
-    "app.notion.com", "canva.com", "drive.google.com", "docs.google.com", "sheets.google.com",
-
+    # Dev reference & tools
+    "github.com", "gitlab.com", "bitbucket.org",
+    "stackoverflow.com", "stackexchange.com",
+    "docs.python.org", "developer.mozilla.org", "web.dev", "devdocs.io",
+    "replit.com", "codepen.io", "jsfiddle.net", "codesandbox.io",
+    "docs.github.com", "docs.gitlab.com",
+    # Learning
+    "leetcode.com", "hackerrank.com", "exercism.org", "codewars.com", "neetcode.io",
+    "coursera.org", "udemy.com", "edx.org", "khanacademy.org", "brilliant.org",
+    "css-tricks.com", "dev.to", "medium.com",
+    "freecodecamp.org", "theodinproject.com", "roadmap.sh",
+    "docs.rs", "crates.io", "npmjs.com", "pypi.org",
+    # Databases, frameworks, language docs
+    "postgresql.org", "mysql.com", "redis.io", "mongodb.com",
+    "react.dev", "vuejs.org", "angular.io", "svelte.dev", "nextjs.org",
+    "fastapi.tiangolo.com", "flask.palletsprojects.com", "djangoproject.com",
+    "rust-lang.org", "go.dev", "kotlinlang.org", "swift.org",
+    # Work tools
+    "notion.so", "app.notion.com", "linear.app",
+    "slack.com", "teams.microsoft.com", "zoom.us",
+    "canva.com", "drive.google.com", "docs.google.com", "sheets.google.com",
+    "figma.com", "miro.com",
+    # AI / research
+    "claude.ai", "chatgpt.com", "openai.com", "perplexity.ai",
+    "arxiv.org", "scholar.google.com", "semanticscholar.org",
+    "britannica.com",
 }
 
 UNPRODUCTIVE = {
@@ -28,8 +50,17 @@ UNPRODUCTIVE = {
 }
 
 NEUTRAL = {
-    "google.com", "wikipedia.org", "gmail.com",
-    "calendar.google.com", "maps.google.com"
+    # Google utilities
+    "google.com", "gmail.com", "calendar.google.com", "maps.google.com",
+    # Reference
+    "wikipedia.org",
+    # News (leisure reading, not distraction-grade)
+    "bbc.com", "bbc.co.uk", "nytimes.com", "theguardian.com",
+    "reuters.com", "apnews.com", "npr.org", "cnn.com", "nbcnews.com",
+    "washingtonpost.com", "wsj.com", "bloomberg.com", "economist.com",
+    "techcrunch.com", "theverge.com", "arstechnica.com", "wired.com",
+    "hackernews.com", "news.ycombinator.com",
+    "weather.com", "google.com/maps",
 }
 
 # Keywords matched against the full URL + window title (case-insensitive).
@@ -95,20 +126,22 @@ async def ollama_classify(url: str, title: str, page_context: str = "") -> str:
         f"URL: {url}\n"
         f"Title: {title}\n"
         f"Page content: {page_context}\n"
-        f"Reply with exactly one word."
+        f"productive = coding, learning, documentation, work tools, reading educational or technical content\n"
+        f"unproductive = entertainment streaming, social media, games, short-form video, meme browsing\n"
+        f"neutral = news, email, maps, search results, system pages, casual leisure reading\n"
+        f"Reply with exactly one word: productive, neutral, or unproductive."
     )
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(
                 f"{os.getenv('OLLAMA_URL')}/api/generate",
-                # json={"model": "qwen3.5", "prompt": prompt, "stream": False, "think": False}
                 json={"model": "qwen2.5:1.5b", "prompt": prompt, "stream": False, "think": False}
             )
             result = response.json()["response"].strip().lower()
             if result in SCORE_MAP:
                 return result
             return "neutral"
-    except:
+    except Exception:
         return "neutral"
 
 async def classify(url: str, title: str, page_context: str = "", db_label: str | None = None) -> tuple[str, int]:

@@ -4,6 +4,19 @@ from database import Base
 import uuid
 from datetime import datetime
 
+
+class User(Base):
+    __tablename__ = "users"
+
+    id                    = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email                 = Column(String, nullable=False, unique=True, index=True)
+    hashed_password       = Column(String, nullable=False)
+    display_name          = Column(String, nullable=True)
+    failed_login_attempts = Column(Integer, default=0, nullable=False)
+    locked_until          = Column(DateTime, nullable=True)
+    last_login            = Column(DateTime, nullable=True)
+    created_at            = Column(DateTime, default=datetime.utcnow)
+
 class Event(Base):
     __tablename__ = "events"
 

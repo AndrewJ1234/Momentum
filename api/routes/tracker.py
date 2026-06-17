@@ -46,7 +46,7 @@ PRODUCTIVE_APPS = {
     "slack", "zoom", "microsoft teams", "discord", "loom",
     # Office
     "microsoft word", "microsoft excel", "microsoft powerpoint",
-    "pages", "numbers", "keynote", "google docs", "google sheets", "google slides",
+    "pages", "numbers", "keynote",
     # AI assistants (work tools)
     "claude", "chatgpt", "cursor ai",
 }
@@ -78,7 +78,6 @@ NEUTRAL_APPS = {
     "rectangle", "magnet", "moom",
     "istatmenus", "stats", "usage",
     "dropbox", "google drive", "onedrive",
-    "zoom", "loom",
 }
 
 BROWSER_APPS = {

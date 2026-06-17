@@ -9,6 +9,11 @@ const tabContextMap              = {};
 const HEARTBEAT_ALARM = 'momentum-heartbeat';
 const HEARTBEAT_INTERVAL = 1; // every 1 minute
 
+// Active session: tracks the currently-open tab with wall-clock timing.
+// Heartbeat updates lastSeenMs; flush snapshots the accrued duration.
+// Persisted to storage so it survives service-worker restarts.
+let currentSession = null; // { url, title, pageContext, startMs, lastSeenMs }
+
 const SENSITIVE_DOMAINS = new Set([
   'chase.com', 'bankofamerica.com', 'wellsfargo.com', 'citibank.com',
   'usbank.com', 'capitalone.com', 'discover.com', 'ally.com',
@@ -257,9 +262,43 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   captureTab(tab);
 });
 
-function captureTab(tab) {
+// Push a completed session into the browsingData queue.
+async function pushCompletedSession(session) {
+  const duration_seconds = (session.lastSeenMs - session.startMs) / 1000;
+  if (duration_seconds < 2) return;
+  const entry = {
+    url:          session.url,
+    title:        session.title,
+    pageContext:  session.pageContext,
+    timestamp:    new Date(session.startMs)
+                    .toLocaleString('sv-SE', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+                    .replace(' ', 'T'),
+    duration_seconds: Math.min(duration_seconds, 7200), // cap at 2 hours
+  };
+  const { browsingData } = await chrome.storage.local.get({ browsingData: [] });
+  browsingData.push(entry);
+  await chrome.storage.local.set({ browsingData });
+}
+
+async function isIncognitoBlocked(tab) {
+  if (!tab.incognito) return false;
+  const { trackIncognito } = await chrome.storage.local.get({ trackIncognito: false });
+  return !trackIncognito;
+}
+
+async function captureTab(tab) {
   const { url, title } = tab;
   if (!url || url.startsWith('chrome://') || url.startsWith('chrome-extension://')) return;
+
+  // Respect incognito tracking preference
+  if (await isIncognitoBlocked(tab)) {
+    if (currentSession) {
+      await pushCompletedSession(currentSession);
+      currentSession = null;
+      await chrome.storage.local.remove('activeSession');
+    }
+    return;
+  }
 
   // Skip sensitive domains — nothing stored, nothing sent
   if (isSensitive(url)) {
@@ -267,37 +306,104 @@ function captureTab(tab) {
     return;
   }
 
-  const entry = {
-    url,
-    title,
-    timestamp: new Date().toLocaleString('sv-SE', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }).replace(' ', 'T'),
-    pageContext: tabContextMap[tab.id] || null,
-  };
+  const now = Date.now();
 
-  chrome.storage.local.get({ browsingData: [] }, result => {
-    const browsingData = result.browsingData;
-    if (browsingData.length >= MAX_BATCH_SIZE) {
-      console.warn('[Momentum] Buffer full — triggering early flush.');
-      flushToAPI();
+  if (currentSession) {
+    if (currentSession.url !== url) {
+      // Navigated away — finalize the old session
+      await pushCompletedSession(currentSession);
+      currentSession = null;
+    } else {
+      // Still on the same page — just extend the session
+      currentSession.lastSeenMs = now;
+      await chrome.storage.local.set({ activeSession: currentSession });
       return;
     }
-    browsingData.push(entry);
-    chrome.storage.local.set({ browsingData });
-  });
+  }
+
+  currentSession = {
+    url,
+    title,
+    pageContext:  tabContextMap[tab.id] || null,
+    startMs:      now,
+    lastSeenMs:   now,
+  };
+  await chrome.storage.local.set({ activeSession: currentSession });
 }
 
 async function handleHeartbeat() {
-  chrome.idle.queryState(60, (state) => {
-    if (state !== 'active') return;
-    chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
-      if (tabs[0]) captureTab(tabs[0]);
-    });
-  });
+  // Restore session after a service-worker restart (in-memory currentSession is null).
+  if (!currentSession) {
+    const { activeSession } = await chrome.storage.local.get('activeSession');
+    if (activeSession) currentSession = activeSession;
+  }
+
+  // Use a 1-hour threshold so passive content (Netflix, YouTube) is counted normally.
+  // The session only closes if the computer has genuinely been away for 1+ hour
+  // (screen lock, sleep, truly walked away).
+  const idleState = await new Promise(r => chrome.idle.queryState(3600, r));
+  if (idleState !== 'active') {
+    if (currentSession) {
+      await pushCompletedSession(currentSession);
+      currentSession = null;
+      await chrome.storage.local.remove('activeSession');
+    }
+    return;
+  }
+
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tab  = tabs[0];
+  if (!tab?.url) return;
+
+  const now = Date.now();
+
+  if (currentSession && currentSession.url === tab.url) {
+    // Respect incognito preference even mid-session
+    if (await isIncognitoBlocked(tab)) {
+      await pushCompletedSession(currentSession);
+      currentSession = null;
+      await chrome.storage.local.remove('activeSession');
+      return;
+    }
+    // Still on the same tab — extend the session clock
+    currentSession.lastSeenMs = now;
+    await chrome.storage.local.set({ activeSession: currentSession });
+  } else {
+    // Tab has changed since the last heartbeat
+    await captureTab(tab);
+  }
 }
 
 async function flushToAPI() {
+  // Restore session after a service-worker restart so we don't miss the running session.
+  if (!currentSession) {
+    const { activeSession } = await chrome.storage.local.get('activeSession');
+    if (activeSession) currentSession = activeSession;
+  }
+
   const { browsingData } = await chrome.storage.local.get({ browsingData: [] });
-  if (browsingData.length === 0) {
+
+  // Snapshot the running session's accrued time into this flush batch.
+  // Reset its startMs so the next flush won't double-count the same interval.
+  const events = [...browsingData];
+  if (currentSession) {
+    const duration_seconds = (currentSession.lastSeenMs - currentSession.startMs) / 1000;
+    if (duration_seconds >= 2) {
+      events.push({
+        url:          currentSession.url,
+        title:        currentSession.title,
+        pageContext:  currentSession.pageContext,
+        timestamp:    new Date(currentSession.startMs)
+                        .toLocaleString('sv-SE', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+                        .replace(' ', 'T'),
+        duration_seconds: Math.min(duration_seconds, 7200),
+      });
+      currentSession.startMs = currentSession.lastSeenMs;
+      await chrome.storage.local.set({ activeSession: currentSession });
+    }
+  }
+
+  if (events.length === 0) {
     console.log('[Momentum] Nothing to flush.');
     return;
   }
@@ -307,18 +413,6 @@ async function flushToAPI() {
     console.warn('[Momentum] No bearer token — skipping flush. Call setToken() to configure.');
     return;
   }
-
-  // Compute duration_seconds for each event.
-  // Duration = time until next event's timestamp. Last event uses now, capped at 5 min.
-  const now = Date.now();
-  const events = browsingData.map((event, i) => {
-    const start = new Date(event.timestamp).getTime();
-    const end = i + 1 < browsingData.length
-      ? new Date(browsingData[i + 1].timestamp).getTime()
-      : Math.min(now, start + 5 * 60 * 1000); // last event: cap at 5 min
-    const duration_seconds = Math.min(Math.max(0, (end - start) / 1000), 1800);
-    return { ...event, duration_seconds };
-  });
 
   try {
     const response = await fetch(`${API_URL}/sessions/batch`, {
@@ -374,12 +468,21 @@ chrome.runtime.onInstalled.addListener(() => {
   checkPeakHourPrompt();
 });
 
+async function restoreActiveSession() {
+  const { activeSession } = await chrome.storage.local.get('activeSession');
+  if (activeSession) {
+    currentSession = activeSession;
+    console.log('[Momentum] Restored active session:', currentSession.url);
+  }
+}
+
 // Alarms don't persist across browser restarts — recreate them on startup
 chrome.runtime.onStartup.addListener(() => {
   setupAlarms();
   refreshGoalStatus();
   restoreReminderEnforcement();
   restorePageTracking();
+  restoreActiveSession();
 });
 
 // When the user returns to an active state (opens the laptop, comes back from

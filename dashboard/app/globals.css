@@ -3,6 +3,19 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --accent: #6366f1;
+  --accent-light: #8b5cf6;
+  --page-bg: #0f0f12;
+  --card-bg: rgba(255,255,255,0.04);
+  --card-border: rgba(255,255,255,0.07);
+  --text-primary: #f0f0f2;
+  --text-muted: rgba(255,255,255,0.35);
+  --text-subtle: rgba(255,255,255,0.2);
+  --text-label: rgba(255,255,255,0.45);
+  --surface: rgba(255,255,255,0.04);
+  --surface-2: rgba(255,255,255,0.08);
+  --toggle-off: rgba(255,255,255,0.12);
+  --divider: rgba(255,255,255,0.06);
 }
 
 @theme inline {
@@ -12,18 +25,54 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Dark theme (default) */
+[data-theme="dark"],
+:root:not([data-theme="light"]) {
+  --page-bg: #0f0f12;
+  --card-bg: rgba(255,255,255,0.04);
+  --card-border: rgba(255,255,255,0.07);
+  --text-primary: #f0f0f2;
+  --text-muted: rgba(255,255,255,0.35);
+  --text-subtle: rgba(255,255,255,0.2);
+  --text-label: rgba(255,255,255,0.45);
+  --surface: rgba(255,255,255,0.04);
+  --surface-2: rgba(255,255,255,0.08);
+  --toggle-off: rgba(255,255,255,0.12);
+  --divider: rgba(255,255,255,0.06);
+}
+
+/* Light theme */
+[data-theme="light"] {
+  --page-bg: #f0f2f5;
+  --card-bg: #ffffff;
+  --card-border: rgba(0,0,0,0.09);
+  --text-primary: #111118;
+  --text-muted: rgba(0,0,0,0.45);
+  --text-subtle: rgba(0,0,0,0.28);
+  --text-label: rgba(0,0,0,0.5);
+  --surface: rgba(0,0,0,0.04);
+  --surface-2: rgba(0,0,0,0.07);
+  --toggle-off: rgba(0,0,0,0.12);
+  --divider: rgba(0,0,0,0.07);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  /* Match the dashboard font everywhere — including portaled tooltips that render
-     outside the page's root div. */
+  background: var(--page-bg);
+  color: var(--text-primary);
   font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
+  transition: background 0.2s ease;
+}
+
+@keyframes glow-dot {
+  0%, 100% {
+    transform: scale(0.65);
+    opacity: 0.2;
+    box-shadow: 0 0 0 0 rgba(99,102,241,0);
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+    box-shadow: 0 0 8px 3px rgba(99,102,241,0.6), 0 0 18px rgba(99,102,241,0.22);
+  }
 }
