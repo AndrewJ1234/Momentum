@@ -62,6 +62,10 @@ while True:
     idle_time              = get_idle_time()
     app_name, window_title = get_active_window()
 
+    if app_name is None:
+        time.sleep(5)
+        continue
+
     if idle_time > IDLE_THRESHOLD:
         if current_session:
             close_session(current_session)
