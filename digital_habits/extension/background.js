@@ -13,6 +13,7 @@ const HEARTBEAT_INTERVAL = 1; // every 1 minute
 // Heartbeat updates lastSeenMs; flush snapshots the accrued duration.
 // Persisted to storage so it survives service-worker restarts.
 let currentSession = null; // { url, title, pageContext, startMs, lastSeenMs }
+let peakHourPromptLock = false; // prevents concurrent checkPeakHourPrompt races
 
 const SENSITIVE_DOMAINS = new Set([
   'chase.com', 'bankofamerica.com', 'wellsfargo.com', 'citibank.com',
@@ -178,6 +179,18 @@ chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
 });
 
 async function checkPeakHourPrompt() {
+  // Prevent two concurrent calls (e.g. alarm + idle.onStateChanged firing together)
+  // from both passing the lastPromptedHour guard before either sets it.
+  if (peakHourPromptLock) return;
+  peakHourPromptLock = true;
+  try {
+    await _checkPeakHourPrompt();
+  } finally {
+    peakHourPromptLock = false;
+  }
+}
+
+async function _checkPeakHourPrompt() {
   const token = await getToken();
   if (!token) return;
 
@@ -217,19 +230,16 @@ async function checkPeakHourPrompt() {
 async function showRatingOverlay() {
   const windows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
 
+  // Only inject into the currently focused window — never fall back to a
+  // background window, which causes the overlay to appear in every open window
+  // as focus shifts between them.
   let target = null;
   for (const win of windows) {
     if (!win.focused) continue;
     target = win.tabs?.find(t => t.active && t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('chrome-extension://')) ?? null;
     if (target) break;
   }
-  if (!target) {
-    for (const win of windows) {
-      target = win.tabs?.find(t => t.active && t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('chrome-extension://')) ?? null;
-      if (target) break;
-    }
-  }
-  if (!target) return;
+  if (!target) return; // no focused window — skip; idle listener will retry when user returns
 
   const ratingUrl = chrome.runtime.getURL('rating.html');
   chrome.tabs.sendMessage(target.id, { action: 'show-rating', ratingUrl })
@@ -643,19 +653,14 @@ async function checkReminders() {
 async function showReminderOverlay(item) {
   const windows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
 
+  // Only inject into the currently focused window — no fallback to background windows.
   let target = null;
   for (const win of windows) {
     if (!win.focused) continue;
     target = win.tabs?.find(t => t.active && t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('chrome-extension://')) ?? null;
     if (target) break;
   }
-  if (!target) {
-    for (const win of windows) {
-      target = win.tabs?.find(t => t.active && t.url && !t.url.startsWith('chrome://') && !t.url.startsWith('chrome-extension://')) ?? null;
-      if (target) break;
-    }
-  }
-  if (!target) return;
+  if (!target) return; // no focused window — skip
 
   const reminderUrl = chrome.runtime.getURL('reminder.html');
   chrome.scripting.executeScript({
