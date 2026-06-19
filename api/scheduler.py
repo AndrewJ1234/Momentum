@@ -19,6 +19,14 @@ from models import Reminder, ReminderLog
 
 logger = logging.getLogger(__name__)
 
+# How long to keep raw data before purging (days).
+# Scores (hourly/daily aggregates) are kept indefinitely — they're tiny and
+# valuable for year-over-year comparisons.
+RETENTION = {
+    "events": 30,        # raw tracker/extension events
+    "reminder_log": 90,  # reminder fire history
+}
+
 # Use the machine's local timezone so cron expressions are in wall-clock time.
 _local_tz = datetime.now(_tz.utc).astimezone().tzinfo
 _scheduler = BackgroundScheduler(timezone=_local_tz)
@@ -30,6 +38,7 @@ DATA_DIR = Path(__file__).parent / "data"
 
 def start():
     _load_all_jobs()
+    _schedule_retention()
     _scheduler.start()
     logger.info("[Reminders] Scheduler started.")
 
@@ -112,6 +121,40 @@ def _fire_if_matches_now(job_id: str, cron_expr: str):
             replace_existing=True,
         )
         logger.info(f"[Reminders] Firing immediately for job {job_id} (cron matches current minute)")
+
+
+def _schedule_retention():
+    """Register the nightly data-retention purge at 02:00 local time."""
+    _scheduler.add_job(
+        _purge_old_data,
+        CronTrigger(hour=2, minute=0, timezone=_local_tz),
+        id="retention_purge",
+        replace_existing=True,
+    )
+    logger.info("[Retention] Nightly purge scheduled at 02:00.")
+
+
+def _purge_old_data():
+    """
+    Delete rows older than their configured retention window.
+    Raw events are expensive to store but already summarised in the scores
+    table, so 30 days is more than enough for any detailed drill-down.
+    """
+    db = SessionLocal()
+    try:
+        totals = {}
+        for table, days in RETENTION.items():
+            result = db.execute(
+                text(f"DELETE FROM {table} WHERE created_at < NOW() - INTERVAL '{days} days'")
+            )
+            totals[table] = result.rowcount
+        db.commit()
+        logger.info(f"[Retention] Purged: { {t: f'{n} rows' for t, n in totals.items()} }")
+    except Exception as e:
+        logger.error(f"[Retention] Purge failed: {e}")
+        db.rollback()
+    finally:
+        db.close()
 
 
 def _load_all_jobs():
